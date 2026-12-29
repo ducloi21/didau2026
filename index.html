@@ -2626,6 +2626,25 @@
       }
     }
 
+    // Smart Zoom: scale from true angular distance; keep short-leg endpoints
+    // inside the vertical frame even when the camera follows the traveler.
+    function smartLegScale(km) {
+      const dist = Number(km);
+      if (!Number.isFinite(dist) || dist <= 0.01) return 0.78;
+      const wide = dist < 1200 ? 0.78 : (dist < 4200 ? 0.56 : 0.43);
+      return Math.max(wide, Math.min(60, 0.40 * 6371 / dist));
+    }
+    function smartZoomAt(legs, i, p) {
+      const target=smartLegScale(legs[i].km);
+      const left=i===0 ? 0.41 : Math.min(target,smartLegScale(legs[i-1].km));
+      const right=i===legs.length-1 ? 0.42 : Math.min(target,smartLegScale(legs[i+1].km));
+      const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
+      const logLerp=(a,b,u)=>Math.exp(lerp(Math.log(a),Math.log(b),u));
+      if(p<0.32) return logLerp(left,target,smooth(p/0.32));
+      if(p>0.68) return logLerp(target,right,smooth((p-0.68)/0.32));
+      return target;
+    }
+
     function drawFrame(targetCanvas, tSec, frozenTimeline = null) {
       const c = targetCanvas.getContext('2d');
       const W = targetCanvas.width;
@@ -2691,15 +2710,20 @@
         const interpFn = (typeof d3 !== 'undefined' && d3.geoInterpolate)
           ? d3.geoInterpolate([leg.from.lng, leg.from.lat], [leg.to.lng, leg.to.lat])
           : (u) => [lerp(leg.from.lng, leg.to.lng, u), lerp(leg.from.lat, leg.to.lat, u)];
-        const camPt = interpFn(eP);
+        const dist = leg.km;
+        const localFocus = Math.max(0, Math.min(1, (1000 - dist) / 650));
+        // During a close leg, frame both ends; join the adjacent legs at the
+        // actual common endpoint, so the camera does not jump on a new leg.
+        const centerWeight = localFocus * Math.sin(activeLegP * Math.PI);
+        const camPt = interpFn(lerp(eP, 0.5, centerWeight));
         rotLng = camPt[0];
         rotLat = camPt[1];
-
-        const dist = leg.km;
-        const baseScale = dist < 1200 ? W * 0.78 : (dist < 4200 ? W * 0.56 : W * 0.43);
-        const midDip = Math.sin(activeLegP * Math.PI) * (dist > 3000 ? W * 0.08 : W * 0.045);
-        globeScale = Math.max(W * 0.36, baseScale - midDip);
+        globeScale = W * smartZoomAt(legs, activeLegIdx, activeLegP);
         globeCy = H * 0.52;
+        if (activeLegIdx===0 && activeLegP<0.32)
+          globeCy = lerp(H*0.44,H*0.52,easeInOutCubic(activeLegP/0.32));
+        if (activeLegIdx===legs.length-1 && activeLegP>0.68)
+          globeCy = lerp(H*0.52,H*0.46,easeInOutCubic((activeLegP-0.68)/0.32));
       } else if (!state.showCosmic || tl.spaceDur <= 0 || t < spaceStart) {
         phase = 'outro';
         outroP = Math.min(1, (t - (cfg.introSec + legs.length * cfg.legSec)) / Math.max(0.1, cfg.outroSec));
@@ -2725,6 +2749,8 @@
         return;
       }
 
+      const closeDetail = phase==='travel' ? Math.max(0,Math.min(1,(globeScale/W-1.2)/2.0)) : 0;
+
       // Atmospheric outer glow
       const glowGrad = c.createRadialGradient(W * 0.5, globeCy, globeScale * 0.84, W * 0.5, globeCy, globeScale * 1.32);
       glowGrad.addColorStop(0, 'rgba(56, 130, 246, 0.28)');
@@ -2739,6 +2765,12 @@
       const projection = hasD3
         ? d3.geoOrthographic().scale(globeScale).translate([W * 0.5, globeCy]).rotate([-rotLng, -rotLat, 0]).clipAngle(90)
         : null;
+      // Cull off-screen map geometry at close scale, rather than draw it at
+      // enormous coordinates. The same deterministic camera is used in export.
+      if (projection && globeScale > W * 1.4) {
+        projection.clipExtent([[-32*scaleF,-32*scaleF],[W+32*scaleF,H+32*scaleF]]);
+        projection.precision(0.8*scaleF);
+      }
       const geoPath = projection ? d3.geoPath(projection, c) : null;
 
       // Ocean Sphere
@@ -2787,9 +2819,9 @@
             if (visited) {
               c.beginPath();
               geoPath(f);
-              c.fillStyle = 'rgba(212, 175, 55, 0.30)';
+              c.fillStyle = `rgba(212, 175, 55, ${lerp(.30,.10,closeDetail)})`;
               c.fill();
-              c.strokeStyle = 'rgba(245, 197, 66, 0.78)';
+              c.strokeStyle = `rgba(245, 197, 66, ${lerp(.78,.45,closeDetail)})`;
               c.lineWidth = 1.35 * scaleF;
               c.stroke();
             } else if (!usingFallbackMap) {
@@ -2801,6 +2833,25 @@
             }
           });
         }
+      }
+
+      // Geographic grid at local scale, using actual coordinates, not roads.
+      if (projection && closeDetail > 0) {
+        const edge=c.createRadialGradient(W/2,globeCy,W*.12,W/2,globeCy,H*.68);
+        edge.addColorStop(0,'rgba(3,9,18,0)');
+        edge.addColorStop(1,`rgba(3,9,18,${.72*closeDetail})`);
+        c.fillStyle=edge;c.fillRect(0,0,W,H);
+        const stepDeg=Math.pow(10,Math.floor(Math.log10(32*180/Math.PI*scaleF/globeScale)));
+        const latStep=stepDeg*2, lngStep=latStep/Math.max(.3,Math.cos(rotLat*Math.PI/180));
+        c.save();c.globalAlpha=.13*closeDetail;c.strokeStyle='#9AC7CC';c.lineWidth=.85*scaleF;
+        c.beginPath();
+        for(let k=-22;k<=22;k++){
+          const glat=(Math.round(rotLat/latStep)+k)*latStep;
+          const glng=(Math.round(rotLng/lngStep)+k)*lngStep;
+          if(Math.abs(glat)<89.9){const aa=projection([rotLng-25*lngStep,glat]),bb=projection([rotLng+25*lngStep,glat]);if(aa&&bb){c.moveTo(...aa);c.lineTo(...bb);}}
+          {const aa=projection([glng,Math.max(-89.9,rotLat-40*latStep)]),bb=projection([glng,Math.min(89.9,rotLat+40*latStep)]);if(aa&&bb){c.moveTo(...aa);c.lineTo(...bb);}}
+        }
+        c.stroke();c.restore();
       }
 
       // Vietnam Sovereignty Labels near Biển Đông
@@ -2863,11 +2914,11 @@
             else c.lineTo(pt.x, pt.y);
           });
           c.strokeStyle = stroke;
-          c.globalAlpha = isCurrent ? 0.36 : 0.22;
+          c.globalAlpha = isCurrent ? 0.36 : lerp(.22,.06,closeDetail);
           c.lineWidth = (isCurrent ? 13 : 7) * scaleF;
           c.stroke();
 
-          c.globalAlpha = isCurrent ? 1 : 0.72;
+          c.globalAlpha = isCurrent ? 1 : lerp(.72,.16,closeDetail);
           c.lineWidth = (isCurrent ? 4.4 : 2.6) * scaleF;
           c.stroke();
           c.restore();
@@ -2889,6 +2940,12 @@
       if (phase === 'travel') {
         for (let i = 0; i < activeLegIdx; i++) drawArc(legs[i], 1, false);
         const curLeg = legs[activeLegIdx];
+        if (projection && closeDetail>0 && curLeg.km<1000) {
+          const interp=d3.geoInterpolate([curLeg.from.lng,curLeg.from.lat],[curLeg.to.lng,curLeg.to.lat]);
+          c.save();c.strokeStyle='rgba(236,245,255,.62)';c.globalAlpha=closeDetail;c.lineWidth=1.8*scaleF;c.setLineDash([6*scaleF,6*scaleF]);c.beginPath();
+          for(let j=0;j<=32;j++){const pt=projection(interp(j/32));if(pt){if(j===0)c.moveTo(...pt);else c.lineTo(...pt);}}
+          c.stroke();c.restore();
+        }
         const head = drawArc(curLeg, activeLegP, true);
 
         if (projection) {
@@ -2966,6 +3023,57 @@
       c.strokeStyle = 'rgba(212, 175, 55, 0.52)';
       c.lineWidth = 2.4 * scaleF;
       c.beginPath(); c.arc(W * 0.5, globeCy, globeScale, 0, Math.PI * 2); c.stroke();
+
+      // Smart Zoom labels: two real endpoints, not invented street geometry.
+      if (phase === 'travel' && projection && activeLegIdx >= 0) {
+        const leg = legs[activeLegIdx];
+        const a = projection([leg.from.lng, leg.from.lat]);
+        const b = projection([leg.to.lng, leg.to.lat]);
+        if (leg.km > 0.01 && leg.km < 1000 && a && b && globeScale > W * 1.2) {
+          const dx=b[0]-a[0],dy=b[1]-a[1],separation=Math.hypot(dx,dy);
+          const opacity=Math.min(1,Math.max(0,(separation-18*scaleF)/(24*scaleF)));
+          c.save();
+          c.globalAlpha=opacity;
+          // A gold starting dot and white destination ring help distinguish
+          // the two locations from the animated transport and prior routes.
+          [a,b].forEach((pt,j)=>{
+            c.beginPath();c.arc(pt[0],pt[1],7*scaleF,0,Math.PI*2);
+            c.fillStyle=j?'#091324':'#F5C542';c.fill();
+            c.strokeStyle=j?'#FFFFFF':'#FBE28A';c.lineWidth=2*scaleF;c.stroke();
+          });
+          c.font=`700 ${20*scaleF}px Inter,sans-serif`;
+          c.textAlign='center';c.textBaseline='middle';
+          const label=(pt,name,side)=>{
+            const maxWidth=W*0.42,tw=Math.min(maxWidth-20*scaleF,c.measureText(name).width);
+            const bw=tw+20*scaleF,bh=34*scaleF;
+            const x=Math.min(W-bw/2-12*scaleF,Math.max(bw/2+12*scaleF,pt[0]));
+            const y=Math.min(H*0.73,Math.max(H*0.25,pt[1]+side*36*scaleF));
+            c.beginPath();c.moveTo(pt[0],pt[1]+side*9*scaleF);c.lineTo(x,y-side*bh/2);
+            c.strokeStyle='rgba(245,197,66,.78)';c.lineWidth=1.2*scaleF;c.stroke();
+            drawRoundRect(c,x-bw/2,y-bh/2,bw,bh,9*scaleF);
+            c.fillStyle='rgba(8,14,28,.94)';c.fill();
+            c.strokeStyle='rgba(245,197,66,.68)';c.stroke();
+            c.fillStyle='#FFFFFF';c.fillText(name,x,y,tw);
+          };
+          // Separate the labels on opposite sides, even on north/south legs.
+          label(a,leg.from.name,dy>=0?-1:1);
+          label(b,leg.to.name,dy>=0?1:-1);
+          c.restore();
+        }
+        // Real globe locator for the close shot.
+        if (closeDetail>.05 && worldGeo) {
+          const rr=55*scaleF, cx=W*.83, cy=H*.23;
+          c.save();c.globalAlpha=closeDetail;
+          c.beginPath();c.arc(cx,cy,rr+5*scaleF,0,2*Math.PI);c.fillStyle='rgba(5,12,24,.94)';c.fill();c.strokeStyle='#D4AF37';c.lineWidth=1.3*scaleF;c.stroke();
+          c.beginPath();c.arc(cx,cy,rr,0,2*Math.PI);c.clip();c.fillStyle='#102B49';c.fillRect(cx-rr,cy-rr,2*rr,2*rr);
+          const mini=d3.geoOrthographic().scale(rr).translate([cx,cy]).rotate([-rotLng,-rotLat,0]).clipAngle(90);
+          const miniPath=d3.geoPath(mini,c);
+          c.beginPath();miniPath(worldGeo);c.fillStyle='#497066';c.fill();
+          c.beginPath();miniPath(d3.geoGraticule10());c.strokeStyle='rgba(255,255,255,.14)';c.lineWidth=.5*scaleF;c.stroke();
+          c.beginPath();c.arc(cx,cy,3.2*scaleF,0,2*Math.PI);c.fillStyle='#F5C542';c.fill();c.strokeStyle='#FFFFFF';c.lineWidth=scaleF;c.stroke();
+          c.restore();
+        }
+      }
 
       // 3. DISTINCT SANDARA VISA EDITORIAL / PASSPORT HUD
       if (phase === 'intro') {
