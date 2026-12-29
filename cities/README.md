@@ -1,0 +1,3 @@
+# GeoNames place index
+
+Derived from [GeoNames cities15000](https://download.geonames.org/export/dump/cities15000.zip), retrieved 29 December 2026, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Source: [GeoNames](https://www.geonames.org/). Selected and rounded coordinates, place names and alternate names; sorted and partitioned by initial character for browser search. 34,319 unique rows; some appear in multiple shards for aliases. Not a record of travellers or GPS history. Historical Vietnam provincial boundaries remain the separate Natural Earth 2022 dataset.
