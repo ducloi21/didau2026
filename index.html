@@ -595,16 +595,21 @@
           <!-- Export Button -->
           <div class="space-y-2">
             <button id="btnExportVideo" class="w-full gold-btn py-3.5 rounded-2xl text-sm font-extrabold flex items-center justify-center gap-2">
-              <span>🎬</span> Tạo & Tải video dọc 9:16
+              <span>🎬</span> Tạo video dọc 9:16
             </button>
-            <div id="downloadResult" class="hidden rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3 flex items-center justify-between gap-2">
+            <div id="downloadResult" class="hidden rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3 space-y-3" aria-live="polite">
               <div class="min-w-0">
-                <div class="text-xs font-bold text-emerald-300 truncate" id="downloadFileInfo">Đã xuất xong video!</div>
-                <div class="text-[11px] text-slate-300">Chưa có nhạc nền — ghép nhạc trend trên TikTok.</div>
+                <div class="text-xs font-bold text-emerald-300" id="downloadFileInfo">Đã xuất xong video!</div>
+                <div id="saveVideoHint" class="text-[11px] text-slate-300 mt-1">Chưa có nhạc nền — ghép nhạc trend trên TikTok.</div>
               </div>
-              <a id="downloadLink" download="sandara-visa-2026-di-dau-roi.webm" class="px-3.5 py-2 rounded-lg bg-emerald-400 text-[#05110B] text-xs font-extrabold shrink-0 hover:brightness-110">
-                Tải lại
-              </a>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button id="btnShareVideo" type="button" class="hidden w-full px-3 py-3 rounded-lg gold-btn text-sm font-extrabold">
+                  📲 Lưu vào thư viện / Chia sẻ
+                </button>
+                <a id="downloadLink" download="sandara-visa-2026-di-dau-roi.mp4" class="block text-center px-3 py-3 rounded-lg bg-emerald-400 text-[#05110B] text-sm font-extrabold hover:brightness-110">
+                  ⬇ Tải tệp MP4
+                </a>
+              </div>
             </div>
             <p class="text-[11px] text-slate-400 text-center leading-relaxed">
               Xuất từng khung hình 30fps (máy chậm có thể mất vài phút). Video chưa có nhạc nền — ghép nhạc trực tiếp trên TikTok / Reels / Shorts.
@@ -3247,7 +3252,34 @@
 
     // Fixed-frame export: render every frame before encoding. Never advance using wall-clock time.
     let lastExportUrl = null;
+    let lastExportFile = null;
     let worldAtlasReady;
+    function canShareVideo(file) {
+      if (!file || typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return false;
+      try { return navigator.canShare({files:[file]}); } catch(e) { return false; }
+    }
+    async function shareExportedVideo() {
+      const file = lastExportFile;
+      if (!canShareVideo(file)) {
+        showToast('Trình duyệt chưa hỗ trợ chia sẻ video. Hãy chọn Tải tệp MP4.');
+        return;
+      }
+      try {
+        // Invoke from this fresh click, not after the long asynchronous export.
+        await navigator.share({files:[file]});
+      } catch(error) {
+        if(error?.name !== 'AbortError') showToast('Không mở được bảng chia sẻ. Hãy chọn Tải tệp MP4.');
+      }
+    }
+    function updateVideoSaveOptions(file) {
+      const supported=canShareVideo(file);
+      document.getElementById('btnShareVideo').classList.toggle('hidden',!supported);
+      document.getElementById('saveVideoHint').textContent=supported
+        ? 'Chọn Lưu vào thư viện / Chia sẻ, sau đó chọn Lưu video nếu thiết bị hỗ trợ.'
+        : 'Tải tệp MP4. Mở video đã tải trong Tệp/Downloads, chọn Chia sẻ hoặc Lưu video nếu có.';
+      return supported;
+    }
+    document.getElementById('btnShareVideo').addEventListener('click',shareExportedVideo);
     async function exportVideo() {
       if (state.isExporting) return;
       const tl = computeTimeline();
@@ -3314,9 +3346,17 @@
         const dlLink=document.getElementById('downloadLink');
         const fileName='sandara-visa-2026-di-dau-roi-'+recW+'p-30fps.mp4';
         dlLink.href=lastExportUrl;dlLink.download=fileName;
+        try { lastExportFile=new File([blob],fileName,{type:'video/mp4'}); }
+        catch(e) { lastExportFile=null; }
+        const shareSupported=updateVideoSaveOptions(lastExportFile);
         document.getElementById('downloadFileInfo').textContent=`Đã xuất xong (${(blob.size/1048576).toFixed(1)} MB · MP4 · 30fps ${choice.mux==='avc'?'H.264':'VP9'})`;
         document.getElementById('downloadResult').classList.remove('hidden');
-        dlLink.click();showToast('Xuất video 30fps hoàn tất!');
+        // On mobile with native sharing support, let the user choose Save/Share
+        // without creating an unwanted duplicate in Downloads first.
+        const mobileLike=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||'') ||
+          (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        if(!mobileLike || !shareSupported) dlLink.click();
+        showToast('Xuất video 30fps hoàn tất!');
       } catch(error) {
         console.error('Fixed-frame export failed',error);
         showToast('Không xuất được video. Thử Chrome/Edge mới hoặc giảm độ phân giải xuống 720p.');
