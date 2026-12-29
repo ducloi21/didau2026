@@ -585,7 +585,7 @@
             <button id="btnPlayPause" class="w-10 h-10 rounded-full gold-btn flex items-center justify-center shrink-0 text-sm font-black" title="Phát / Tạm dừng">
               ⏸
             </button>
-            <button id="btnRestart" class="w-9 h-9 rounded-full bg-[#070D19] border border-white/15 text-slate-200 hover:border-gold/50 flex items-center justify-center shrink-0 text-sm" title="Xem lại từ đầu">
+            <button id="btnRestart" class="w-10 h-10 rounded-full bg-[#17253B] border-2 border-[#F5C542] text-[#F5C542] hover:bg-gold/20 focus-visible:ring-2 focus-visible:ring-[#F5C542] flex items-center justify-center shrink-0 text-xl font-black leading-none" title="Xem lại từ đầu" aria-label="Phát lại từ đầu">
               ↻
             </button>
             <input id="scrubSlider" type="range" min="0" max="1000" value="0" class="flex-1 gold-range" />
@@ -3507,6 +3507,7 @@
     populateQuickOriginSelect();
     renderIconSelector();
     loadSampleData();
+    renderMusicList();
     worldAtlasReady=loadWorldAtlas();
     requestAnimationFrame(animate);
   </script>
