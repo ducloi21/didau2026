@@ -627,7 +627,7 @@
               </div>
             </div>
             <p class="text-[11px] text-slate-400 text-center leading-relaxed">
-              Xuất từng khung hình 30fps (máy chậm có thể mất vài phút). Video chưa có nhạc nền — ghép nhạc trực tiếp trên TikTok / Reels / Shorts.
+              Tạo video sẽ tính tuyến đường bộ qua Geoapify từ tọa độ thành phố (không gửi tên khách). Xuất từng khung hình 30fps; máy chậm có thể mất vài phút. Video chưa có nhạc nền — ghép nhạc trực tiếp khi đăng TikTok / Reels / Shorts.
             </p>
           </div>
         </div>
@@ -1397,7 +1397,7 @@
     const routeAttempted = new Set();
     // A restricted browser key may be provisioned later. Never put an
     // unrestricted key, server secret or customer itinerary in source control.
-    const ROUTING_PUBLIC_KEY = '';
+    const ROUTING_PUBLIC_KEY = '9969f3324a7e41b88f0e09240834d6b2';
     let routingBusy=false;
     const routeModes={car:'drive',bike:'motorcycle',bus:'bus'};
     function admin1Manifest(){
@@ -1493,11 +1493,13 @@
       if(!unique.size){if(manual)showToast('Không có tuyến đường bộ mới cần tính.');return;}
       routingBusy=true;const btn=document.getElementById('btnCalculateRoutes');
       const editor=document.getElementById('editorColumn');if(editor)editor.inert=true;
+      const exportBtn=document.getElementById('btnExportVideo'),exportMarkup=exportBtn.innerHTML;
+      exportBtn.disabled=true;
       btn.disabled=true;const oldText=btn.textContent;let checked=0,ok=0,failures=0;
       try{
         for(const [k,{l,mode}] of [...unique].slice(0,60)){
           routeAttempted.add(k);
-          btn.textContent=`Tính tuyến ${checked+1}/${unique.size}...`;
+          btn.textContent=`Tính tuyến ${checked+1}/${Math.min(60,unique.size)}...`;exportBtn.textContent=btn.textContent;
           try{
             const query=new URLSearchParams({waypoints:`${l.from.lat},${l.from.lng}|${l.to.lat},${l.to.lng}`,mode,format:'geojson',apiKey:key});
             const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
@@ -1516,7 +1518,7 @@
           }catch(e){if(++failures>=3){showToast('Không thể lấy tuyến đường. Các chặng chưa xác minh giữ nét đứt.');break;}}
           checked++;await new Promise(r=>setTimeout(r,300)); // stay below the free rate ceiling
         }
-      }finally{routingBusy=false;if(editor)editor.inert=false;btn.disabled=false;btn.textContent=oldText;updateUI();showToast(`Đã tính ${ok} tuyến mới; chặng chưa có dữ liệu vẫn minh họa.`);}
+      }finally{routingBusy=false;if(editor)editor.inert=false;exportBtn.disabled=false;exportBtn.innerHTML=exportMarkup;btn.disabled=false;btn.textContent=oldText;updateUI();showToast(`Đã tính ${ok} tuyến mới; chặng chưa có dữ liệu vẫn minh họa.`);}
     }
 
     function getTripRoutes() {
