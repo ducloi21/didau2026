@@ -10,6 +10,7 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -606,7 +607,7 @@
               </a>
             </div>
             <p class="text-[11px] text-slate-400 text-center leading-relaxed">
-              Video xuất ra chưa có nhạc nền — mở TikTok / Reels / Shorts để ghép nhạc trend trực tiếp.
+              Xuất từng khung hình 30fps (máy chậm có thể mất vài phút). Video chưa có nhạc nền — ghép nhạc trực tiếp trên TikTok / Reels / Shorts.
             </p>
           </div>
         </div>
@@ -2617,12 +2618,12 @@
       }
     }
 
-    function drawFrame(targetCanvas, tSec) {
+    function drawFrame(targetCanvas, tSec, frozenTimeline = null) {
       const c = targetCanvas.getContext('2d');
       const W = targetCanvas.width;
       const H = targetCanvas.height;
       const scaleF = W / 720;
-      const tl = computeTimeline();
+      const tl = frozenTimeline || computeTimeline();
       const { origin, legs, totalKm, countriesCount, isoSet, flags, modeCount, laps, badge, cfg, totalDuration } = tl;
       const t = Math.max(0, Math.min(totalDuration, tSec));
 
@@ -3244,75 +3245,87 @@
       return '';
     }
 
+    // Fixed-frame export: render every frame before encoding. Never advance using wall-clock time.
+    let lastExportUrl = null;
+    let worldAtlasReady;
     async function exportVideo() {
       if (state.isExporting) return;
       const tl = computeTimeline();
-      if (!tl.legs.length) {
-        showToast('Hãy thêm ít nhất 1 chuyến đi trước khi xuất video!');
-        return;
+      if (!tl.legs.length) { showToast('Hãy thêm ít nhất 1 chuyến đi trước khi xuất video!'); return; }
+      if (!window.VideoEncoder || !window.VideoFrame || !window.Mp4Muxer) {
+        showToast('Chưa hỗ trợ xuất mượt 30 fps. Vui lòng dùng Chrome hoặc Edge mới và kết nối Internet.'); return;
       }
-      if (typeof MediaRecorder === 'undefined' || !canvas.captureStream) {
-        showToast('Trình duyệt này chưa hỗ trợ ghi video trực tiếp. Hãy dùng Chrome hoặc Edge mới.');
-        return;
-      }
-
-      state.isExporting = true; state.exportAborted = false;
-      const overlay = document.getElementById('exportOverlay');
-      const bar = document.getElementById('exportProgressBar');
-      const pctEl = document.getElementById('exportPercentText');
-      const statusDetail = document.getElementById('exportStatusDetail');
-      overlay.classList.remove('hidden'); bar.style.width = '0%'; pctEl.textContent = '0%';
-
       const recW = state.exportRes === 1080 ? 1080 : 720;
       const recH = state.exportRes === 1080 ? 1920 : 1280;
-      const recCanvas = document.createElement('canvas');
-      recCanvas.width = recW; recCanvas.height = recH;
-
-      const mimeType = pickSupportedMimeType();
-      const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
-      const stream = recCanvas.captureStream(30);
-      const chunks = [];
-      let recorder;
+      const fps = 30;
+      const bitrate = recW === 1080 ? 8000000 : 5000000;
+      const common = {width:recW,height:recH,bitrate,framerate:fps,latencyMode:'realtime'};
+      const candidates = [
+        {mux:'avc',config:{...common,codec:'avc1.640028',avc:{format:'avc'}}},
+        {mux:'avc',config:{...common,codec:'avc1.4d4028',avc:{format:'avc'}}},
+        {mux:'avc',config:{...common,codec:'avc1.420028',avc:{format:'avc'}}},
+        {mux:'vp9',config:{...common,codec:'vp09.00.41.08'}}
+      ];
+      let choice;
+      for (const candidate of candidates) {
+        try { const result=await VideoEncoder.isConfigSupported(candidate.config); if(result.supported){choice=candidate;break;} } catch(e){}
+      }
+      if (!choice) { showToast('Máy này chưa có bộ mã hóa phù hợp. Thử 720p hoặc Chrome/Edge mới.'); return; }
+      state.isExporting=true;state.exportAborted=false;
+      const overlay=document.getElementById('exportOverlay'),bar=document.getElementById('exportProgressBar'),pctEl=document.getElementById('exportPercentText'),statusDetail=document.getElementById('exportStatusDetail');
+      const editor=document.getElementById('editorColumn');
+      if(editor) editor.inert=true;
+      overlay.classList.remove('hidden');bar.style.width='0%';pctEl.textContent='0%';
+      statusDetail.textContent='Chuẩn bị xuất từng khung hình 30 fps...';
+      let encoder,encErr=null;
+      const wasPlaying=state.playing;
       try {
-        recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: recW === 1080 ? 6000000 : 4000000 } : undefined);
-      } catch (e) {
-        recorder = new MediaRecorder(stream);
+        await worldAtlasReady;
+        if(document.fonts?.ready) await document.fonts.ready;
+        if(state.exportAborted) return;
+        const target=new Mp4Muxer.ArrayBufferTarget();
+        const muxer=new Mp4Muxer.Muxer({target,video:{codec:choice.mux,width:recW,height:recH,frameRate:fps},fastStart:'in-memory'});
+        encoder=new VideoEncoder({output:(chunk,meta)=>{try{muxer.addVideoChunk(chunk,meta);}catch(e){encErr=e;}},error:e=>{encErr=e;}});
+        encoder.configure(choice.config);
+        const recCanvas=document.createElement('canvas');recCanvas.width=recW;recCanvas.height=recH;
+        const frameCount=Math.ceil(tl.totalDuration*fps);
+        const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+        for(let i=0;i<frameCount;i++){
+          if(state.exportAborted) return;
+          if(encErr) throw encErr;
+          while(encoder.encodeQueueSize>=4){if(state.exportAborted) return;if(encErr) throw encErr;await wait(4);}
+          drawFrame(recCanvas,i/fps,tl);
+          const timestamp=Math.round(i*1e6/fps), duration=Math.round((i+1)*1e6/fps)-timestamp;
+          const f=new VideoFrame(recCanvas,{timestamp,duration});
+          try{encoder.encode(f,{keyFrame:i%60===0});}finally{f.close();}
+          if(i%5===0||i===frameCount-1){
+            const pct=Math.min(99,Math.floor((i+1)/frameCount*100));
+            bar.style.width=pct+'%';pctEl.textContent=pct+'%';
+            statusDetail.textContent=`Đang dựng ${i+1}/${frameCount} khung · ${recW}×${recH} · 30fps ${choice.mux==='avc'?'H.264':'VP9'}`;
+            await wait(0);
+          }
+        }
+        await encoder.flush();if(encErr) throw encErr;
+        if(state.exportAborted) return;
+        muxer.finalize();
+        const blob=new Blob([target.buffer],{type:'video/mp4'});
+        if(lastExportUrl)URL.revokeObjectURL(lastExportUrl);
+        lastExportUrl=URL.createObjectURL(blob);
+        const dlLink=document.getElementById('downloadLink');
+        const fileName='sandara-visa-2026-di-dau-roi-'+recW+'p-30fps.mp4';
+        dlLink.href=lastExportUrl;dlLink.download=fileName;
+        document.getElementById('downloadFileInfo').textContent=`Đã xuất xong (${(blob.size/1048576).toFixed(1)} MB · MP4 · 30fps ${choice.mux==='avc'?'H.264':'VP9'})`;
+        document.getElementById('downloadResult').classList.remove('hidden');
+        dlLink.click();showToast('Xuất video 30fps hoàn tất!');
+      } catch(error) {
+        console.error('Fixed-frame export failed',error);
+        showToast('Không xuất được video. Thử Chrome/Edge mới hoặc giảm độ phân giải xuống 720p.');
+      } finally {
+        try{if(encoder&&encoder.state!=='closed')encoder.close();}catch(e){}
+        overlay.classList.add('hidden');state.isExporting=false;state.playing=wasPlaying;
+        if(editor)editor.inert=false;
+        if(state.exportAborted)showToast('Đã hủy xuất video.');
       }
-      recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
-      const donePromise = new Promise(resolve => { recorder.onstop = () => resolve(); });
-      recorder.start(100);
-      statusDetail.textContent = `Đang ghi ${recW}×${recH} (${ext.toUpperCase()}) · ~${Math.round(tl.totalDuration)} giây`;
-
-      const startWall = performance.now();
-      const durationMs = tl.totalDuration * 1000;
-      while (true) {
-        if (state.exportAborted) break;
-        const elapsedMs = performance.now() - startWall;
-        const tSec = Math.min(tl.totalDuration, elapsedMs / 1000);
-        drawFrame(recCanvas, tSec);
-        drawFrame(canvas, tSec);
-        const pct = Math.min(99, Math.round((elapsedMs / durationMs) * 100));
-        bar.style.width = `${pct}%`; pctEl.textContent = `${pct}%`;
-        if (elapsedMs >= durationMs) break;
-        await new Promise(r => setTimeout(r, 33));
-      }
-
-      recorder.stop();
-      await donePromise;
-      overlay.classList.add('hidden');
-      state.isExporting = false;
-      if (state.exportAborted) { showToast('Đã hủy xuất video.'); return; }
-
-      const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
-      const url = URL.createObjectURL(blob);
-      const sizeMB = (blob.size / (1024 * 1024)).toFixed(1);
-      const fileName = `sandara-visa-2026-di-dau-roi.${ext}`;
-      const dlLink = document.getElementById('downloadLink');
-      dlLink.href = url; dlLink.download = fileName;
-      document.getElementById('downloadFileInfo').textContent = `Đã xuất xong (${sizeMB} MB · ${ext.toUpperCase()})`;
-      document.getElementById('downloadResult').classList.remove('hidden');
-      dlLink.click();
-      showToast(`Đã tải xuống ${fileName}! 🎉`);
     }
 
     document.getElementById('btnExportVideo').addEventListener('click', exportVideo);
@@ -3435,7 +3448,7 @@
     populateQuickOriginSelect();
     renderIconSelector();
     loadSampleData();
-    loadWorldAtlas();
+    worldAtlasReady=loadWorldAtlas();
     requestAnimationFrame(animate);
   </script>
 </body>
