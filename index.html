@@ -169,7 +169,7 @@
               <span class="text-white ml-1">đi đâu rồi?</span>
             </h1>
             <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-widest bg-gold/15 text-[#F5C542] border border-gold/35 whitespace-nowrap">
-              Travel Wrapped · V2
+              Travel Wrapped · V2.1
             </span>
           </div>
           <p class="text-[11px] text-slate-400 truncate">Tạo video hành trình 3D dọc 9:16 phong cách hộ chiếu cao cấp</p>
@@ -203,6 +203,31 @@
       </div>
       <p class="text-[10px] text-slate-400">Hành trình và nickname lưu trên máy này, không tạo tài khoản. Nếu dùng máy chung, hãy tắt lưu nháp/xóa dữ liệu. Tìm kiếm trực tuyến chỉ gửi địa danh, định tuyến chỉ gửi tọa độ.</p>
     </section>
+    <!-- Smart Input: one text box, no AI calls or remote nickname/route storage. -->
+    <section id="smartInputPanel" class="glass-card rounded-3xl p-4 sm:p-5 mb-4 space-y-3 border border-gold/35" aria-label="Smart Input">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <p class="text-[10px] uppercase tracking-[.16em] font-bold text-[#F5C542]">⚡ SMART INPUT · V2.1</p>
+          <h2 class="font-extrabold text-base sm:text-lg text-white">Dán một đoạn text, tạo cả hành trình</h2>
+          <p class="text-xs text-slate-300 mt-1">Điểm đầu là nơi khởi hành. Giữ nguyên mọi lần quay lại. Tự đọc tên, nhịp, năm, màu; chọn phương tiện sau nếu chưa ghi.</p>
+        </div>
+        <button id="smartExample" type="button" class="shrink-0 px-3 py-2 rounded-xl border border-gold/35 text-[#F5C542] font-bold text-xs">Ví dụ</button>
+      </div>
+      <label for="smartTripInput" class="sr-only">Nhập toàn bộ hành trình</label>
+      <textarea id="smartTripInput" rows="5" maxlength="22000" class="input-dark w-full rounded-2xl p-3 text-sm resize-y" placeholder="Nghệ An - Hải Phòng - Nghệ An - Hồ Chí Minh&#10;Tên: AnHy thích bay. Nhịp nhanh&#10;Năm: 2026"></textarea>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="smartAnalyze" type="button" class="gold-btn rounded-xl py-3 px-5 font-extrabold text-sm flex-1">✨ Nhận diện hành trình</button>
+        <a class="rounded-xl border border-white/15 text-xs font-bold px-3 py-3 text-slate-300" href="#editorColumn">Nhập thủ công</a>
+      </div>
+      <p class="text-[10px] leading-relaxed text-slate-400">Cú pháp tùy chọn: Năm: 2026 · Nhịp: Nhanh/Vừa/Chậm · Màu: Vàng · Phương tiện: Tự động. Ghi ở điểm đến, ví dụ Hà Nội - Đà Nẵng (tàu hỏa). Hệ thống không tự xác nhận phương tiện thật; dùng kho tên địa danh lưu sẵn, không gọi AI.</p>
+      <div id="smartResult" class="hidden rounded-2xl p-3 bg-[#0a1120] border border-gold/20 space-y-3">
+        <p id="smartStatus" class="text-xs font-bold text-[#F5C542]" aria-live="polite"></p>
+        <div id="smartReviewList" class="space-y-1.5 max-h-72 overflow-y-auto pr-1"></div>
+        <button id="smartApply" disabled type="button" class="gold-btn opacity-50 w-full rounded-xl py-3 text-sm font-extrabold">✓ Áp dụng hành trình đã kiểm</button>
+        <p class="text-[10px] text-slate-400">Tên tỉnh có thể quy về điểm đại diện; xem dòng ánh xạ và đổi nếu cần. Nếu điểm chưa rõ, app không bỏ qua hoặc thay thế âm thầm.</p>
+      </div>
+    </section>
+
     <!-- Top Editorial Boarding Metrics -->
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-5">
       <div class="glass-card rounded-2xl px-3.5 py-2.5 border-l-2 border-l-[#F5C542]">
@@ -4175,10 +4200,169 @@
       catch(e){if(e?.name==='AbortError')return}
       try{await navigator.clipboard.writeText(msg);updateWrapMetrics('link');showToast('Đã sao chép link tạo video')}catch{showToast('Link: '+WRAP_URL)}
     }
+    // Smart Input V2.1: deterministic, local-first, review before replacing the journal.
+    let smartPlan=null,smartReadID=0;
+    const smartModeMap={'máy bay':'plane','bay':'plane','plane':'plane','flight':'plane','ô tô':'car','oto':'car','car':'car','xe hơi':'car','xe máy':'bike','motorcycle':'bike','bike':'bike','xe khách':'bus','bus':'bus','tàu hỏa':'train','tàu hoả':'train','train':'train','tàu điện':'train','rail':'train','tàu thủy':'ship','tàu thuỷ':'ship','ship':'ship','phà':'ship','ferry':'ship'};
+    const smartSpeedMap={'nhanh':'fast','vừa':'medium','trung bình':'medium','chậm':'slow','fast':'fast','medium':'medium','slow':'slow'};
+    const smartColorMap={'vàng':'gold','vàng gold':'gold','gold':'gold','hồng':'pink','pink':'pink','xanh':'green','xanh lá':'green','green':'green','trắng':'white','white':'white','cầu vồng':'rainbow','rainbow':'rainbow'};
+    const smartKindMap={'đã đi':'real','nhật ký':'real','thật':'real','real':'real','mơ ước':'wish','kế hoạch':'wish','wish':'wish','mẫu':'demo','minh họa':'demo','demo':'demo'};
+    function smartNorm(s){return String(s||'').toLowerCase().replace(/đ/g,'d').normalize('NFD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}\s]/gu,' ').trim().replace(/\s+/g,' ');}
+    function smartMapLookup(map,value){const n=smartNorm(value);return Object.entries(map).find(([k])=>smartNorm(k)===n)?.[1]||null;}
+    function smartTrim(s){return String(s||'').trim().replace(/^[;·]+|[.;·]+$/g,'').trim();}
+    function parseSmartText(raw){
+      const errors=[];let input=String(raw||'').replace(/\r/g,'').trim();
+      if(!input)return{errors:['Dán hoặc nhập hành trình trước.'],points:[],meta:{}};
+      if(input.length>22000)return{errors:['Nội dung quá dài. Giới hạn 22.000 ký tự và 200 điểm.'],points:[],meta:{}};
+      input=input.replace(/(^|[\n;.\s])((?:nhịp(?:\s+clip)?|speed))\s+(nhanh|vừa|chậm|trung bình|fast|medium|slow)(?=$|[\s.;\n])/giu,(_,p,key,v)=>p+key+': '+v);
+      const keyRE=/(^|[\n;.\s])((?:tên(?:\s+khách)?|nickname|năm|year|nhịp(?:\s+clip)?|speed|màu(?:\s+đường(?:\s+đi|\s+bay)?)?|color|phương\s+tiện|transport|loại(?:\s+hành\s+trình)?|hành\s+trình|khởi\s+hành|lộ\s+trình))\s*[:=：]\s*/giu;
+      const matches=[...input.matchAll(keyRE)],chunks=[],meta={};
+      const first=matches[0];let prefix=first?input.slice(0,first.index):input;
+      if(prefix.trim())chunks.push(prefix.trim());
+      function accept(k,v){
+        const key=smartNorm(k);
+        if(['hanh trinh','khoi hanh','lo trinh'].includes(key)){if(v)chunks.push(v);return}
+        if(['ten','ten khach','nickname'].includes(key)){if(!v||Array.from(v).length>50)errors.push('Tên/nickname trống hoặc quá 50 ký tự.');else meta.name=v;return}
+        if(['nam','year'].includes(key)){if(!/^\d{4}$/.test(v)||+v<2000||+v>2100)errors.push('Năm không hợp lệ (2000–2100).');else meta.year=+v;return}
+        if(['nhip','nhip clip','speed'].includes(key)){const x=smartMapLookup(smartSpeedMap,v);if(x)meta.speed=x;else errors.push('Nhịp chưa nhận diện: '+v+'. Dùng Nhanh/Vừa/Chậm.');return}
+        if(['mau','mau duong','mau duong di','mau duong bay','color'].includes(key)){const x=smartMapLookup(smartColorMap,v);if(x)meta.color=x;else errors.push('Màu chưa nhận diện: '+v+'. Dùng Vàng/Hồng/Xanh/Trắng/Cầu vồng.');return}
+        if(['phuong tien','transport'].includes(key)){let x=smartMapLookup(smartModeMap,v);if(!x&&['tu dong','auto','goi y'].includes(smartNorm(v)))x='auto';if(x)meta.mode=x;else errors.push('Phương tiện chưa nhận diện: '+v+'. Có thể ghi: máy bay, ô tô, tàu hỏa.');return}
+        if(['loai','loai hanh trinh'].includes(key)){const x=smartMapLookup(smartKindMap,v);if(x)meta.kind=x;else errors.push('Loại hành trình chưa nhận diện: '+v);}
+      }
+      matches.forEach((m,i)=>accept(m[2],smartTrim(input.slice(m.index+m[0].length,matches[i+1]?.index??input.length))));
+      const route=chunks.join('\n').replace(/\s*(?:→|➜|➝|➡️?|->|=>|>)\s*/g,'\n').replace(/\s+[-–—]\s+/g,'\n').replace(/\s*[|;]\s*/g,'\n');
+      const tokens=route.split(/\n+/).map(s=>smartTrim(s.replace(/^\s*\d+[.)]\s*/,'').replace(/^\s*[-•]\s*/,''))).filter(Boolean);
+      if(tokens.length<2)errors.push('Cần ít nhất 2 điểm: điểm xuất phát → điểm đến.');
+      if(tokens.length>200)errors.push('Tối đa 200 điểm trong một lần nhập. Hãy chia nhỏ hành trình.');
+      const points=tokens.slice(0,200).map((token,i)=>{
+        let text=token,mode=null,qualifier='';
+        const trailing=text.match(/\s*[([]([^()[\]]+)[)\]]\s*$/u);
+        if(trailing){const m=smartMapLookup(smartModeMap,trailing[1]);if(m){mode=m;text=text.slice(0,trailing.index).trim();}}
+        const leading=text.match(/^\s*\[([^\]]+)\]\s*/u);
+        if(leading){const m=smartMapLookup(smartModeMap,leading[1]);if(m){mode=m;text=text.slice(leading[0].length).trim();}}
+        const country=text.match(/\s*\(([^()]+)\)\s*$/u);
+        if(country){qualifier=country[1].trim();text=text.slice(0,country.index).trim();}
+        else if(text.includes(',')){let [a,...b]=text.split(',');text=a.trim();qualifier=b.join(',').trim();}
+        if(!text||text.length>100)errors.push('Điểm '+(i+1)+' chưa hợp lệ: '+token.slice(0,100));
+        if(i===0&&mode)errors.push('Điểm đầu tiên là nơi xuất phát, không cần phương tiện. Hãy ghi phương tiện ở điểm đến.');
+        return{raw:token,name:text,qualifier,mode,place:null,options:[]};
+      });
+      return{errors,points,meta};
+    }
+    function smartCountryMatches(p,q){
+      if(!q)return true;
+      const countryAliases={'viet nam':['vietnam','vn','704'],'trung quoc':['china','cn','156'],'duc':['germany','de','276'],'nhat ban':['japan','jp','392'],'thai lan':['thailand','th','764'],'han quoc':['south korea','korea','kr','410'],'hoa ky':['united states','usa','us','840'],'dai loan':['taiwan','tw','158']};
+      const n=smartNorm(q),c=smartNorm(p.country);
+      return n===c||n===String(p.iso)||Object.entries(countryAliases).some(([k,ls])=>c===k&&ls.includes(n)||n===k&&ls.includes(c)||ls.includes(c)&&ls.includes(n));
+    }
+    function smartUniqueCandidates(list){
+      const uniq=[];
+      for(const p of list){if(!p||!p.id||uniq.some(x=>x.id===p.id||smartNorm(x.name)===smartNorm(p.name)&&x.iso===p.iso&&haversineKm(x,p)<8))continue;uniq.push(p);}
+      return uniq.slice(0,8);
+    }
+    async function smartCandidates(point,cache){
+      const key=smartNorm(point.name)+'|'+smartNorm(point.qualifier);
+      if(cache.has(key))return cache.get(key);
+      const job=(async()=>{
+        const n=smartNorm(point.name),matches=searchPlaces(point.name,24).filter(p=>smartCountryMatches(p,point.qualifier));
+        const canon=matches.filter(p=>smartNorm(p.name)===n);
+        const codes=matches.filter(p=>smartNorm(p.code)===n);
+        const aliases=matches.filter(p=>p.aliases.some(a=>smartNorm(a)===n));
+        // Historic Vietnam province-capital shorthand used by the original journal.
+        const provinceAnchor={'nghe an':'vii','quang ninh':'hal'}[n];
+        if(!canon.length&&provinceAnchor){const anchor=matches.find(p=>p.id===provinceAnchor);if(anchor)return [anchor];}
+        // Province shorthand is intentional but visible as a mapping in the review.
+        let local=smartUniqueCandidates(canon.length?canon:codes.length?codes:aliases);
+        if(local.length)return local;
+        const lookup=point.name+(point.qualifier?', '+point.qualifier:'');
+        const hits=await findGazetteer(lookup);
+        return smartUniqueCandidates(hits.filter(p=>smartCountryMatches(p,point.qualifier)&&[p.name,p.code,...p.aliases].some(a=>smartNorm(a)===n)));
+      })();cache.set(key,job);return job;
+    }
+    function smartSuggestedMode(a,b){
+      if(!a||!b)return'plane';
+      if(a.country===b.country&&haversineKm(a,b)<450)return'car';
+      return'plane';
+    }
+    function smartModeFor(plan,i){
+      if(i<=0)return null;
+      const p=plan.points[i],previous=plan.points[i-1];
+      return p.chosenMode||p.mode||(plan.meta.mode&&plan.meta.mode!=='auto'?plan.meta.mode:smartSuggestedMode(previous.place,p.place));
+    }
+    function smartPlanReady(plan){return !!plan&&!plan.errors.length&&plan.points.length>=2&&plan.points.every(x=>x.place)&&!plan.points.some((p,i)=>i>0&&p.place&&plan.points[i-1].place&&(p.place.id===plan.points[i-1].place.id||haversineKm(p.place,plan.points[i-1].place)<.001))}
+    function renderSmartPlan(){
+      const plan=smartPlan, box=$('smartResult'), list=$('smartReviewList'), msg=$('smartStatus'),apply=$('smartApply');
+      list.replaceChildren();box.classList.toggle('hidden',!plan);apply.disabled=true;
+      if(!plan)return;
+      if(plan.errors.length){msg.textContent=plan.errors.join(' • ');return;}
+      const unresolved=plan.points.filter(p=>!p.place).length;
+      const duplicates=plan.points.filter((p,i)=>i>0&&p.place&&plan.points[i-1].place&&(p.place.id===plan.points[i-1].place.id||haversineKm(p.place,plan.points[i-1].place)<.001)).length;
+      const speed=Object.entries(smartSpeedMap).find(([k,v])=>v===plan.meta.speed)?.[0]||'Giữ hiện tại';
+      const meta=plan.meta;
+      msg.textContent=plan.points.length+' điểm theo thứ tự · '+(plan.points.length-1)+' chặng dự kiến'+(meta.name?' · Tên: '+meta.name:'')+' · Nhịp: '+speed+(meta.year?' · '+meta.year:'')+(unresolved?' · '+unresolved+' điểm cần làm rõ':'')+(duplicates?' · '+duplicates+' cặp điểm liền nhau trùng':'');
+      plan.points.forEach((p,i)=>{
+        const row=document.createElement('div');row.className='grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-center p-2 rounded-xl border '+(!p.place?'border-rose-400/40 bg-rose-500/5':'border-white/10 bg-[#070D19]');
+        const left=document.createElement('div');left.className='min-w-0';const name=document.createElement('p');name.className='text-xs font-bold text-slate-100 break-words';name.textContent=(i===0?'Xuất phát':i+'.')+' '+p.name;
+        const detail=document.createElement('p');detail.className='text-[10px] text-slate-400 break-words';
+        if(p.place){const mapped=smartNorm(p.name)!==smartNorm(p.place.name);detail.textContent=(mapped?'→ '+p.place.name+' · ':'')+p.place.country+(p.qualifier?' · '+p.qualifier:'');if(mapped)detail.classList.add('text-[#F5C542]');}
+        else detail.textContent=p.options.length?'Có nhiều kết quả. Chọn đúng địa điểm.':'Không tìm thấy chính xác. Hãy ghi thành phố, quốc gia rồi nhận diện lại.';
+        left.append(name,detail);row.append(left);
+        if(p.options.length>1){
+          const select=document.createElement('select');select.className='input-dark rounded-lg text-[10px] max-w-[150px] p-1';const blank=document.createElement('option');blank.value='';blank.textContent='Chọn địa điểm';select.append(blank);
+          p.options.forEach(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.name+' · '+x.country+' ('+x.lat.toFixed(2)+', '+x.lng.toFixed(2)+')';select.append(o)});
+          select.value=p.place?.id||'';select.addEventListener('change',()=>{p.place=p.options.find(x=>x.id===select.value)||null;renderSmartPlan()});row.append(select);
+        }else if(i>0&&p.place){
+          const mode=document.createElement('select');mode.className='input-dark rounded-lg p-1 text-[10px] max-w-[115px]';mode.setAttribute('aria-label','Phương tiện chặng '+i);
+          TRANSPORTS.forEach(t=>{let o=document.createElement('option');o.value=t.id;o.textContent=t.icon+' '+t.label;mode.append(o)});
+          mode.value=smartModeFor(plan,i);mode.onchange=()=>{p.chosenMode=mode.value};
+          const status=document.createElement('div');status.className='grid gap-1 text-right';status.append(mode);const cap=document.createElement('span');cap.className='text-[9px] text-slate-400';cap.textContent=p.mode||plan.meta.mode&&plan.meta.mode!=='auto'?'Đã chỉ định':'Gợi ý · kiểm tra';status.append(cap);row.append(status);
+        }else if(i===0&&p.place){const chip=document.createElement('span');chip.className='text-[10px] text-emerald-300';chip.textContent='Điểm đầu';row.append(chip)}
+        list.append(row);
+      });
+      if(duplicates)msg.textContent+=' — Không bỏ qua chặng trùng liền nhau; hãy xóa điểm lặp liền nhau hoặc sửa tên.';
+      apply.disabled=!smartPlanReady(plan);apply.classList.toggle('opacity-50',apply.disabled);
+    }
+    async function analyzeSmartInput(){
+      const raw=$('smartTripInput').value;const req=++smartReadID;
+      smartPlan=null;$('smartResult').classList.remove('hidden');$('smartReviewList').replaceChildren();$('smartApply').disabled=true;$('smartStatus').textContent='Đang phân tích danh sách…';
+      const parsed=parseSmartText(raw);
+      if(parsed.errors.length){smartPlan=parsed;renderSmartPlan();return}
+      const cache=new Map();
+      $('smartAnalyze').disabled=true;
+      try{
+        for(let i=0;i<parsed.points.length;i++){if(req!==smartReadID)return;const p=parsed.points[i];$('smartStatus').textContent='Đang nhận diện '+(i+1)+'/'+parsed.points.length+' điểm…';p.options=await smartCandidates(p,cache);if(p.options.length===1)p.place=p.options[0];}
+        if(req!==smartReadID)return;smartPlan=parsed;renderSmartPlan();
+      }catch(e){if(req===smartReadID){$('smartStatus').textContent='Không đọc được địa danh. Nội dung gốc được giữ nguyên; hãy thử lại.';}}
+      finally{if(req===smartReadID)$('smartAnalyze').disabled=false;}
+    }
+    function applySmartPlan(){
+      const plan=smartPlan;if(!smartPlanReady(plan))return;
+      if(state.isExporting||exportPreparing||routingBusy){showToast('Đợi xuất video hoặc tính tuyến xong.');return;}
+      if(state.trips.length&&!confirm('Thay hành trình đang có bằng '+(plan.points.length-1)+' chặng vừa nhận diện?'))return;
+      for(const p of plan.points){if(!PLACES.some(x=>x.id===p.place.id))savePlaceToGeoCache(p.place);}
+      state.originId=plan.points[0].place.id;
+      state.trips=plan.points.slice(1).map((p,j)=>({uid:uidCounter++,placeIds:[p.place.id],count:1,mode:smartModeFor(plan,j+1),roundTrip:false}));
+      const m=plan.meta;if(m.name){$('exportCustomerName').value=m.name;state.watermarkText=m.name;state.showWatermark=true;}
+      if(m.speed)state.speed=m.speed;if(m.color)state.pathColor=m.color;
+      journalKind=m.kind||journalKind;if(m.year)journalYear=m.year;if(journalKind==='wish'&&!m.year)journalYear=2027;
+      state.introLine1=String(journalYear);state.introLine2=journalKind==='wish'?'muốn đi đâu?':'đi đâu rồi?';
+      compareEnabled=false;state.progressTime=0;state.playing=true;syncWrappedInputs();updateUI();storeDraftNow();
+      const count=computeTimeline().legs.length;$('smartStatus').textContent='✓ Đã áp dụng: '+plan.points[0].name+' ('+plan.points[0].place.name+') → '+plan.points.at(-1).name+' · '+count+' chặng. Hãy kiểm tra phương tiện rồi tạo video.';
+      $('smartApply').disabled=true;showToast('Đã nhận '+count+' chặng theo thứ tự.');switchTab('trips');$('editorColumn').scrollIntoView({behavior:'smooth',block:'start'});
+    }
+    function initSmartInput(){
+      $('smartAnalyze').addEventListener('click',analyzeSmartInput);
+      $('smartApply').addEventListener('click',applySmartPlan);
+      $('smartExample').addEventListener('click',()=>{
+        if($('smartTripInput').value.trim()&&!confirm('Thay nội dung ô nhập bằng ví dụ?'))return;
+        $('smartTripInput').value='Hành trình: Hà Nội - Đà Nẵng - Hội An (ô tô) - Hồ Chí Minh (máy bay)\nTên: Mình thích đi. Nhịp nhanh\nNăm: 2026\nMàu: Vàng\nLoại: Mẫu';$('smartTripInput').dispatchEvent(new Event('input',{bubbles:true}));
+      });
+      $('smartTripInput').addEventListener('input',()=>{smartReadID++;smartPlan=null;$('smartAnalyze').disabled=false;$('smartResult').classList.add('hidden');$('smartApply').disabled=true;});
+    }
+
     async function initV2(){
       const restored=autoSave&&restoreDraft();draftReady=true;restoreRouteCache();
       if(!restored){state.trips=[];journalKind='real';state.progressTime=0;}
-      syncWrappedInputs();
+      syncWrappedInputs();initSmartInput();
       $('journalYear').addEventListener('change',e=>setYear(e.target.value));
       $('journalKind').addEventListener('change',e=>{setKind(e.target.value,true);updateUI()});
       $('draftToggle').addEventListener('change',e=>{autoSave=e.target.checked;wrapWrite(WRAP_PREF,autoSave);if(!autoSave){clearTimeout(draftTimer);wrapRemove(WRAP_DRAFT);wrapRemove(WRAP_ROUTES);wrapRemove(GEO_CACHE_KEY);lastDraftJSON='';$('draftStatus').textContent='Đã tắt lưu và xóa bản nháp'}else{queueDraft()}});
