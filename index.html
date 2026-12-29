@@ -594,6 +594,9 @@
 
           <!-- Export Button -->
           <div class="space-y-2">
+            <label for="exportCustomerName" class="block text-xs font-semibold text-slate-200">Tên khách / nickname (tên tệp video)</label>
+            <input id="exportCustomerName" type="text" maxlength="50" autocomplete="off" placeholder="Ví dụ: ducloi21" class="w-full input-dark rounded-xl px-3.5 py-2.5 text-sm" />
+            <p id="exportNamePreview" class="text-[11px] text-slate-400 break-all" aria-live="polite">Tên tệp: 2026didauroi.mp4</p>
             <button id="btnExportVideo" class="w-full gold-btn py-3.5 rounded-2xl text-sm font-extrabold flex items-center justify-center gap-2">
               <span>🎬</span> Tạo video dọc 9:16
             </button>
@@ -606,7 +609,7 @@
                 <button id="btnShareVideo" type="button" class="hidden w-full px-3 py-3 rounded-lg gold-btn text-sm font-extrabold">
                   📲 Lưu vào thư viện / Chia sẻ
                 </button>
-                <a id="downloadLink" download="sandara-visa-2026-di-dau-roi.mp4" class="block text-center px-3 py-3 rounded-lg bg-emerald-400 text-[#05110B] text-sm font-extrabold hover:brightness-110">
+                <a id="downloadLink" download="2026didauroi.mp4" class="block text-center px-3 py-3 rounded-lg bg-emerald-400 text-[#05110B] text-sm font-extrabold hover:brightness-110">
                   ⬇ Tải tệp MP4
                 </a>
               </div>
@@ -3254,6 +3257,21 @@
     let lastExportUrl = null;
     let lastExportFile = null;
     let worldAtlasReady;
+    function buildVideoFileName(enteredName, signature) {
+      const given=String(enteredName||'').trim();
+      const sig=String(signature||'').trim();
+      // Reuse a simple custom nickname, but never the default advertising/contact signature.
+      const fallback=/^[\p{L}\p{N}\p{M} _-]{1,50}$/u.test(sig) ? sig : '';
+      const safe=Array.from((given||fallback).normalize('NFC').replace(/[^\p{L}\p{N}\p{M}_-]/gu,'')).slice(0,50).join('');
+      return (safe||'2026')+'didauroi.mp4';
+    }
+    const exportNameInput=document.getElementById('exportCustomerName');
+    function refreshExportName() {
+      document.getElementById('exportNamePreview').textContent='Tên tệp: '+buildVideoFileName(exportNameInput.value,state.watermarkText);
+    }
+    exportNameInput.addEventListener('input',refreshExportName);
+    document.getElementById('watermarkText').addEventListener('input',refreshExportName);
+    refreshExportName();
     function canShareVideo(file) {
       if (!file || typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return false;
       try { return navigator.canShare({files:[file]}); } catch(e) { return false; }
@@ -3290,6 +3308,7 @@
       const recW = state.exportRes === 1080 ? 1080 : 720;
       const recH = state.exportRes === 1080 ? 1920 : 1280;
       const fps = 30;
+      const exportFileName=buildVideoFileName(exportNameInput.value,state.watermarkText);
       const bitrate = recW === 1080 ? 8000000 : 5000000;
       const common = {width:recW,height:recH,bitrate,framerate:fps,latencyMode:'realtime'};
       const candidates = [
@@ -3344,12 +3363,12 @@
         if(lastExportUrl)URL.revokeObjectURL(lastExportUrl);
         lastExportUrl=URL.createObjectURL(blob);
         const dlLink=document.getElementById('downloadLink');
-        const fileName='sandara-visa-2026-di-dau-roi-'+recW+'p-30fps.mp4';
+        const fileName=exportFileName;
         dlLink.href=lastExportUrl;dlLink.download=fileName;
         try { lastExportFile=new File([blob],fileName,{type:'video/mp4'}); }
         catch(e) { lastExportFile=null; }
         const shareSupported=updateVideoSaveOptions(lastExportFile);
-        document.getElementById('downloadFileInfo').textContent=`Đã xuất xong (${(blob.size/1048576).toFixed(1)} MB · MP4 · 30fps ${choice.mux==='avc'?'H.264':'VP9'})`;
+        document.getElementById('downloadFileInfo').textContent=`${fileName} · ${(blob.size/1048576).toFixed(1)} MB · MP4 · 30fps ${choice.mux==='avc'?'H.264':'VP9'}`;
         document.getElementById('downloadResult').classList.remove('hidden');
         // On mobile with native sharing support, let the user choose Save/Share
         // without creating an unwanted duplicate in Downloads first.
