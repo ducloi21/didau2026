@@ -561,6 +561,18 @@
             </button>
           </div>
 
+          <details class="rounded-xl bg-[#091324] border border-white/10 p-3 text-xs text-slate-300">
+            <summary class="cursor-pointer font-bold text-[#F5C542]">🗺️ Smart Route &amp; Detail Map</summary>
+            <p id="routeStatusText" class="mt-2 text-slate-200">Đang chuẩn bị địa giới...</p>
+            <p class="mt-1">Tuyến ô tô/xe máy/xe khách là tuyến ước tính theo mạng đường, không phải lịch sử GPS. Chỉ gửi tọa độ các điểm đã chọn khi bấm tính tuyến hoặc tạo video đã bật định tuyến. Chặng chưa có dữ liệu hiển thị nét đứt minh họa.</p>
+            <div id="routingKeyWrap" class="hidden mt-2">
+              <label for="routeApiKey" class="block mb-1">Khóa Geoapify giới hạn theo website (nếu chưa kết nối)</label>
+              <input id="routeApiKey" type="password" autocomplete="off" placeholder="API key, chỉ dùng trong phiên này" class="w-full rounded-lg bg-[#070D19] border border-white/15 px-3 py-2"/>
+            </div>
+            <button id="btnCalculateRoutes" type="button" class="mt-2 w-full gold-btn rounded-lg px-3 py-2 font-bold">Tính tuyến đường bộ</button>
+            <p class="mt-2 text-[10px] leading-relaxed text-slate-400">Địa giới minh họa: <a class="underline" href="https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-1-states-provinces/" target="_blank" rel="noopener">Natural Earth 5.1.1 (2022)</a>, Việt Nam 63 tỉnh/thành trước 2025. Tuyến: <a class="underline" href="https://www.geoapify.com/" target="_blank" rel="noopener">Powered by Geoapify</a> · <a class="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>.</p>
+          </details>
+
           <!-- 9:16 Canvas Wrapper -->
           <div class="preview-shell relative rounded-[26px] overflow-hidden border-2 border-gold/35 bg-[#03060D] shadow-[0_24px_64px_rgba(0,0,0,0.68)]">
             <canvas id="globeCanvas" width="720" height="1280" class="w-full h-full block"></canvas>
@@ -1375,6 +1387,138 @@
 
     // The next journey starts at the location reached by the previous one.
     // A checked "return to origin" explicitly adds the homeward leg.
+    // Admin-1 assets are public-domain Natural Earth 5.1.1, split into
+    // small shards. The Vietnam historical layer uses the 63 pre-2025 units.
+    const admin1ByCountry = new Map();
+    const admin1Loads = new Map();
+    let admin1ManifestPromise;
+    let admin1Result = {found:0,total:0};
+    const routeResults = new Map();
+    const routeAttempted = new Set();
+    // A restricted browser key may be provisioned later. Never put an
+    // unrestricted key, server secret or customer itinerary in source control.
+    const ROUTING_PUBLIC_KEY = '';
+    let routingBusy=false;
+    const routeModes={car:'drive',bike:'motorcycle',bus:'bus'};
+    function admin1Manifest(){
+      if(!admin1ManifestPromise) admin1ManifestPromise=fetch('./admin1/admin1-manifest.json').then(r=>{
+        if(!r.ok)throw Error('admin manifest');return r.json();
+      }).catch(e=>{admin1ManifestPromise=null;return null;});
+      return admin1ManifestPromise;
+    }
+    async function loadAdmin1For(tl){
+      const codes=[...tl.isoSet].filter(Boolean);
+      const m=await admin1Manifest();
+      if(!m){return;}
+      const shards=[...new Set(codes.map(c=>m.countries[c]).filter(Boolean))];
+      await Promise.all(shards.map(name=>{
+        if(!admin1Loads.has(name)){
+          const promise=fetch('./admin1/'+name).then(r=>{if(!r.ok)throw Error('admin shard');return r.json();}).then(obj=>{
+            for(const [iso,x] of Object.entries(obj)){
+              admin1ByCountry.set(iso,{labels:x.labels,lines:x.lines.map(([bb,pp])=>({bb:bb.map(v=>v/10000),geometry:{type:'LineString',coordinates:pp.map(pt=>pt.map(v=>v/10000))}}))});
+            }
+          }).catch(()=>{admin1Loads.delete(name);});
+          admin1Loads.set(name,promise);
+        }
+        return admin1Loads.get(name);
+      }));
+      admin1Result={found:codes.filter(c=>admin1ByCountry.has(c)).length,total:codes.length};
+      refreshRouteStatus();
+    }
+    function routeCacheKey(from,to,mode){
+      return [mode,from.lng,from.lat,to.lng,to.lat].join('|');
+    }
+    function coordKm(a,b){
+      return typeof d3!=='undefined' ? d3.geoDistance(a,b)*6371 :
+        haversineKm({lng:a[0],lat:a[1]},{lng:b[0],lat:b[1]});
+    }
+    function makeRoute(coords,distance,from,to){
+      if(!Array.isArray(coords)||coords.length<2||!Number.isFinite(distance)||distance<=0)throw Error('Dữ liệu tuyến không hợp lệ');
+      if(coords.some(p=>!Array.isArray(p)||p.length<2||!Number.isFinite(p[0])||!Number.isFinite(p[1])||Math.abs(p[0])>180||Math.abs(p[1])>90))throw Error('Tọa độ tuyến không hợp lệ');
+      const direct=coordKm([from.lng,from.lat],[to.lng,to.lat]);
+      const tolerance=Math.min(8,Math.max(1.5,direct*.1));
+      if(coordKm(coords[0],[from.lng,from.lat])>tolerance||coordKm(coords[coords.length-1],[to.lng,to.lat])>tolerance)throw Error('Tuyến không khớp điểm đầu/cuối');
+      if(distance/1000<direct*.85)throw Error('Quãng đường không hợp lệ');
+      // Decimate only very closely spaced points (real coordinates preserved).
+      const path=[coords[0]];
+      for(let i=1;i<coords.length-1;i++)if(coordKm(path[path.length-1],coords[i])>=.04)path.push(coords[i]);
+      path.push(coords[coords.length-1]);
+      const cumulative=[0];for(let i=1;i<path.length;i++)cumulative.push(cumulative[i-1]+coordKm(path[i-1],path[i]));
+      const sum=cumulative[cumulative.length-1];
+      if(sum<=0)throw Error('Tuyến rỗng');
+      const at=u=>{
+        const d=Math.max(0,Math.min(1,u))*sum;
+        let a=0,b=path.length-1;while(a+1<b){const m=(a+b)>>1;if(cumulative[m]<d)a=m;else b=m;}
+        const span=cumulative[b]-cumulative[a];const t=span>0?(d-cumulative[a])/span:0;
+        return typeof d3!=='undefined'?d3.geoInterpolate(path[a],path[b])(t):[lerp(path[a][0],path[b][0],t),lerp(path[a][1],path[b][1],t)];
+      };
+      const simplified=[];
+      // Preserve real vertices with cumulative fractions, use at most ~800
+      // segments across long legs so the 30fps renderer remains practical.
+      const stride=Math.max(1,Math.ceil(path.length/800));
+      for(let i=0;i<path.length;i+=stride)simplified.push({u:cumulative[i]/sum,ll:path[i]});
+      if(simplified[simplified.length-1].u<1)simplified.push({u:1,ll:path[path.length-1]});
+      return {km:Math.max(1,Math.round(distance/1000)),at,points:simplified};
+    }
+    function legInterpolator(leg){
+      return leg.route?.at || d3.geoInterpolate([leg.from.lng,leg.from.lat],[leg.to.lng,leg.to.lat]);
+    }
+    function legSamples(leg,progress){
+      const u=Math.max(0,Math.min(1,progress)),at=legInterpolator(leg);
+      if(leg.route){
+        const pts=leg.route.points.filter(p=>p.u<u);
+        pts.push({u,ll:at(u)});return pts;
+      }
+      const pts=[];const steps=64;
+      for(let i=0;i<steps*u;i++)pts.push({u:i/steps,ll:at(i/steps)});
+      pts.push({u,ll:at(u)});return pts;
+    }
+    function refreshRouteStatus(){
+      const el=document.getElementById('routeStatusText');
+      if(!el)return;
+      const tl=computeTimeline(),road=tl.legs.filter(l=>routeModes[l.mode.id]),ok=road.filter(l=>l.route).length;
+      const key=ROUTING_PUBLIC_KEY||document.getElementById('routeApiKey')?.value?.trim();
+      el.textContent=`Địa giới cấp tỉnh: ${admin1Result.found}/${admin1Result.total} quốc gia/vùng của hành trình. Tuyến đường bộ: ${ok}/${road.length} chặng đã tính.`+(key?'':' Chưa kết nối API định tuyến.');
+    }
+    async function calculateRoadRoutes(manual=true){
+      if(routingBusy||state.isExporting)return;
+      const key=ROUTING_PUBLIC_KEY||document.getElementById('routeApiKey')?.value?.trim();
+      if(!key){showToast('Chưa có khóa Geoapify giới hạn theo website; giữ tuyến minh họa.');return;}
+      const tl=computeTimeline(),unique=new Map();
+      for(const l of tl.legs){
+        const mode=routeModes[l.mode.id];if(!mode)continue;
+        const k=routeCacheKey(l.from,l.to,l.mode.id);
+        if(!routeResults.has(k)&&(manual||!routeAttempted.has(k)))unique.set(k,{l,mode});
+      }
+      if(!unique.size){if(manual)showToast('Không có tuyến đường bộ mới cần tính.');return;}
+      routingBusy=true;const btn=document.getElementById('btnCalculateRoutes');
+      const editor=document.getElementById('editorColumn');if(editor)editor.inert=true;
+      btn.disabled=true;const oldText=btn.textContent;let checked=0,ok=0,failures=0;
+      try{
+        for(const [k,{l,mode}] of [...unique].slice(0,60)){
+          routeAttempted.add(k);
+          btn.textContent=`Tính tuyến ${checked+1}/${unique.size}...`;
+          try{
+            const query=new URLSearchParams({waypoints:`${l.from.lat},${l.from.lng}|${l.to.lat},${l.to.lng}`,mode,format:'geojson',apiKey:key});
+            const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
+            let res;try{res=await fetch('https://api.geoapify.com/v1/routing?'+query,{signal:controller.signal});}finally{clearTimeout(timeout);}
+            if([401,403,429].includes(res.status)){showToast('API chưa được phép hoặc đã đạt hạn mức. Không tự nâng gói.');break;}
+            if(!res.ok)throw Error('route');
+            const data=await res.json(),f=data.features?.[0],g=f?.geometry;
+            if(!g)throw Error('no route');
+            let coords;
+            if(g.type==='LineString')coords=g.coordinates;
+            else if(g.type==='MultiLineString'){
+              if(g.coordinates.some((part,i)=>!part.length||(i>0&&coordKm(g.coordinates[i-1].at(-1),part[0])>.3)))throw Error('Tuyến bị đứt đoạn');
+              coords=g.coordinates.flat();
+            }
+            routeResults.set(k,makeRoute(coords,Number(f.properties?.distance),l.from,l.to));ok++;failures=0;
+          }catch(e){if(++failures>=3){showToast('Không thể lấy tuyến đường. Các chặng chưa xác minh giữ nét đứt.');break;}}
+          checked++;await new Promise(r=>setTimeout(r,300)); // stay below the free rate ceiling
+        }
+      }finally{routingBusy=false;if(editor)editor.inert=false;btn.disabled=false;btn.textContent=oldText;updateUI();showToast(`Đã tính ${ok} tuyến mới; chặng chưa có dữ liệu vẫn minh họa.`);}
+    }
+
     function getTripRoutes() {
       const origin = getPlace(state.originId);
       let current = origin;
@@ -1386,8 +1530,10 @@
         const segments = [];
         for (let i = 0; i < stops.length; i++) {
           const dest = stops[i];
-          const km = haversineKm(current, dest);
-          if (km > 0) segments.push({from: current, to: dest, km,
+          const directKm = haversineKm(current, dest);
+          const route=routeResults.get(routeCacheKey(current,dest,trip.mode));
+          const km=route?.km||directKm;
+          if (directKm > 0) segments.push({from: current, to: dest, km,directKm,route,
             isReturn: Boolean(trip.roundTrip && i === stops.length - 1)});
           current = dest;
         }
@@ -1760,6 +1906,8 @@
       updateCaption(tl);
       renderTripCards();
 
+      refreshRouteStatus();
+      loadAdmin1For(tl); // cached; no network requests from drawFrame
       const slider = document.getElementById('scrubSlider');
       if (state.progressTime > tl.totalDuration) state.progressTime = 0;
       slider.value = tl.totalDuration > 0 ? Math.round((state.progressTime / tl.totalDuration) * 1000) : 0;
@@ -1776,6 +1924,7 @@
         lines.push(computeCosmicStats(tl.totalKm).captionLine);
       }
       if (tl.extras.special.length) lines.push(`Huy hiệu: ${tl.extras.special.slice(0, 3).join(' · ')}`);
+      lines.push('Quãng đường ước tính theo bản đồ; không phải dữ liệu GPS.');
       lines.push(`Còn bạn 2026 đi đâu rồi?`);
       lines.push(`#2026didauroi #didauroi #dulich2026 #travelwrapped #sandaravisa`);
       document.getElementById('captionBox').value = lines.join('\n');
@@ -2708,14 +2857,14 @@
         const eP = easeInOutCubic(activeLegP);
 
         const interpFn = (typeof d3 !== 'undefined' && d3.geoInterpolate)
-          ? d3.geoInterpolate([leg.from.lng, leg.from.lat], [leg.to.lng, leg.to.lat])
+          ? legInterpolator(leg)
           : (u) => [lerp(leg.from.lng, leg.to.lng, u), lerp(leg.from.lat, leg.to.lat, u)];
         const dist = leg.km;
         const localFocus = Math.max(0, Math.min(1, (1000 - dist) / 650));
         // During a close leg, frame both ends; join the adjacent legs at the
         // actual common endpoint, so the camera does not jump on a new leg.
         const centerWeight = localFocus * Math.sin(activeLegP * Math.PI);
-        const camPt = interpFn(lerp(eP, 0.5, centerWeight));
+        const camPt = interpFn(leg.route ? eP : lerp(eP, 0.5, centerWeight));
         rotLng = camPt[0];
         rotLat = camPt[1];
         globeScale = W * smartZoomAt(legs, activeLegIdx, activeLegP);
@@ -2854,6 +3003,42 @@
         c.stroke();c.restore();
       }
 
+      // Draw only loaded country-level subdivisions that intersect this view;
+      // national borders and sovereignty labels are not changed.
+      if (projection && phase==='travel' && globeScale>W*.9) {
+        const alpha=Math.min(1,Math.max(0,(globeScale/W-.9)/1.2));
+        const angular=Math.min(90,Math.asin(Math.min(1,Math.hypot(W,H)/2/globeScale))*180/Math.PI+2);
+        const lonRange=Math.min(180,angular/Math.max(.2,Math.cos(rotLat*Math.PI/180)));
+        const intersects=bb=>bb[3]>=rotLat-angular&&bb[1]<=rotLat+angular&&
+          ([-360,0,360].some(shift=>bb[2]+shift>=rotLng-lonRange&&bb[0]+shift<=rotLng+lonRange));
+        const candidates=[];
+        c.save();c.globalAlpha=.75*alpha;c.strokeStyle='#B9D6BA';c.lineWidth=1.15*scaleF;c.setLineDash([]);
+        c.beginPath();
+        for(const iso of isoSet){
+          const entry=admin1ByCountry.get(iso);if(!entry)continue;
+          for(const line of entry.lines)if(intersects(line.bb))geoPath(line.geometry);
+          if(globeScale>W*1.4)for(const [name,lon,lat] of entry.labels){
+            if(d3.geoDistance([lon,lat],[rotLng,rotLat])>Math.PI/2)continue;
+            const pt=projection([lon,lat]);if(pt&&pt[0]>W*.08&&pt[0]<W*.92&&pt[1]>H*.27&&pt[1]<H*.76)
+              candidates.push({name,pt,dist:Math.hypot(pt[0]-W/2,pt[1]-globeCy)});
+          }
+        }
+        c.stroke();c.restore();
+        // Prevent province labels colliding with the active route endpoints.
+        const leg=legs[activeLegIdx],endpoints=[leg.from,leg.to].map(p=>projection([p.lng,p.lat]));
+        const used=[];
+        c.save();c.font=`600 ${14*scaleF}px Inter,sans-serif`;c.textBaseline='middle';c.textAlign='center';
+        c.fillStyle='#D4E6D8';c.globalAlpha=.8*alpha;c.shadowColor='#071618';c.shadowBlur=5*scaleF;
+        for(const g of candidates.sort((a,b)=>a.dist-b.dist)){
+          const [x,y]=g.pt,w=Math.min(W*.32,c.measureText(g.name).width);
+          if(endpoints.some(pt=>pt&&Math.hypot(x-pt[0],y-pt[1])<70*scaleF))continue;
+          if(used.some(b=>Math.abs(x-b.x)<(w+b.w)/2+8*scaleF&&Math.abs(y-b.y)<24*scaleF))continue;
+          if(x>W*.68&&y<H*.30)continue;
+          c.fillText(g.name,x,y,w);used.push({x,y,w});if(used.length>=10)break;
+        }
+        c.restore();
+      }
+
       // Vietnam Sovereignty Labels near Biển Đông
       if (projection) {
         const seaLabels = [
@@ -2882,18 +3067,14 @@
       // Flight Arcs with Dynamic Altitude & Comet Tail
       const drawArc = (leg, progress, isCurrent) => {
         if (!hasD3 || !projection) return null;
-        const interp = d3.geoInterpolate([leg.from.lng, leg.from.lat], [leg.to.lng, leg.to.lat]);
-        const steps = 64;
-        const maxIdx = Math.max(1, Math.floor(steps * progress));
+        const interp=legInterpolator(leg), flight=leg.mode.id==='plane';
         const pts = [];
-        for (let i = 0; i <= maxIdx; i++) {
-          const u = i / steps;
-          const ll = interp(u);
+        for (const {u,ll} of legSamples(leg,progress)) {
           if (d3.geoDistance(ll, [rotLng, rotLat]) < Math.PI / 2 - 0.015) {
             const xy = projection(ll);
             // Subtle elevated arc bulge perpendicular to midpoint
             if (xy) {
-              const lift = Math.sin(u * Math.PI) * Math.min(44, leg.km / 180) * scaleF;
+              const lift = flight ? Math.sin(u * Math.PI) * Math.min(44, leg.km / 180) * scaleF : 0;
               pts.push({ x: xy[0], y: xy[1] - lift, u });
             }
           } else pts.push(null);
@@ -2914,6 +3095,7 @@
             else c.lineTo(pt.x, pt.y);
           });
           c.strokeStyle = stroke;
+          if(!flight&&!leg.route)c.setLineDash([5*scaleF,7*scaleF]);
           c.globalAlpha = isCurrent ? 0.36 : lerp(.22,.06,closeDetail);
           c.lineWidth = (isCurrent ? 13 : 7) * scaleF;
           c.stroke();
@@ -2928,8 +3110,8 @@
         const prevLL = interp(Math.max(0, progress - 0.03));
         const headRaw = d3.geoDistance(headLL, [rotLng, rotLat]) < Math.PI / 2 ? projection(headLL) : null;
         const prevRaw = projection(prevLL);
-        const liftHead = Math.sin(progress * Math.PI) * Math.min(44, leg.km / 180) * scaleF;
-        const liftPrev = Math.sin(Math.max(0, progress - 0.03) * Math.PI) * Math.min(44, leg.km / 180) * scaleF;
+        const liftHead = flight ? Math.sin(progress * Math.PI) * Math.min(44, leg.km / 180) * scaleF : 0;
+        const liftPrev = flight ? Math.sin(Math.max(0, progress - 0.03) * Math.PI) * Math.min(44, leg.km / 180) * scaleF : 0;
         const headXY = headRaw ? [headRaw[0], headRaw[1] - liftHead] : null;
         const prevXY = prevRaw ? [prevRaw[0], prevRaw[1] - liftPrev] : null;
         let angle = 0;
@@ -2941,9 +3123,8 @@
         for (let i = 0; i < activeLegIdx; i++) drawArc(legs[i], 1, false);
         const curLeg = legs[activeLegIdx];
         if (projection && closeDetail>0 && curLeg.km<1000) {
-          const interp=d3.geoInterpolate([curLeg.from.lng,curLeg.from.lat],[curLeg.to.lng,curLeg.to.lat]);
           c.save();c.strokeStyle='rgba(236,245,255,.62)';c.globalAlpha=closeDetail;c.lineWidth=1.8*scaleF;c.setLineDash([6*scaleF,6*scaleF]);c.beginPath();
-          for(let j=0;j<=32;j++){const pt=projection(interp(j/32));if(pt){if(j===0)c.moveTo(...pt);else c.lineTo(...pt);}}
+          let started=false;for(const {ll} of legSamples(curLeg,1)){const pt=projection(ll);if(pt){if(!started){c.moveTo(...pt);started=true;}else c.lineTo(...pt);}}
           c.stroke();c.restore();
         }
         const head = drawArc(curLeg, activeLegP, true);
@@ -2957,7 +3138,7 @@
           }
 
           if (head && head.headXY) {
-            const iconSpec = getActiveIconSpec(curLeg);
+            const iconSpec = (!curLeg.route&&curLeg.mode.id!=='plane')?{icon:'●',motion:'auto'}:getActiveIconSpec(curLeg);
             c.save();
             c.translate(head.headXY[0], head.headXY[1]);
 
@@ -3183,7 +3364,8 @@
         c.fillText(destTitle, cardX + 36 * scaleF, cardY + 36 * scaleF);
         c.font = `500 ${19 * scaleF}px Inter, sans-serif`;
         c.fillStyle = '#FBE28A';
-        c.fillText(destSub, cardX + 36 * scaleF, cardY + 69 * scaleF);
+        const detail=curLeg.route?' · Tuyến dự kiến':(curLeg.mode.id!=='plane'?' · Minh họa':'');
+        c.fillText(destSub+detail, cardX + 36 * scaleF, cardY + 69 * scaleF, cardW-55*scaleF);
 
         if (state.showWatermark && state.watermarkText.trim()) {
           c.textAlign = 'center';
@@ -3192,6 +3374,8 @@
           c.fillText(state.watermarkText.trim(), W * 0.5, H * 0.935);
         }
 
+        c.textAlign='center';c.textBaseline='middle';c.font=`500 ${10.5*scaleF}px Inter,sans-serif`;c.fillStyle='rgba(232,241,232,.8)';
+        c.fillText((curLeg.from.iso==='704'||curLeg.to.iso==='704'?'Natural Earth 2022 · VN 63 tỉnh cũ':'Natural Earth 2022')+(curLeg.route?' · Geoapify · © OpenStreetMap contributors':''),W*.5,H*.973,W*.95);
       } else if (phase === 'outro') {
         const animP = easeInOutCubic(Math.min(1, outroP * 1.45));
         const shownKm = Math.round(totalKm * animP);
@@ -3408,6 +3592,8 @@
     document.getElementById('btnShareVideo').addEventListener('click',shareExportedVideo);
     async function exportVideo() {
       if (state.isExporting) return;
+      if(routingBusy){showToast('Đang tính tuyến đường, chờ hoàn thành rồi xuất video.');return;}
+      if(ROUTING_PUBLIC_KEY||document.getElementById('routeApiKey')?.value?.trim())await calculateRoadRoutes(false);
       const tl = computeTimeline();
       if (!tl.legs.length) { showToast('Hãy thêm ít nhất 1 chuyến đi trước khi xuất video!'); return; }
       if (!window.VideoEncoder || !window.VideoFrame || !window.Mp4Muxer) {
@@ -3440,6 +3626,7 @@
       const wasPlaying=state.playing;
       try {
         await worldAtlasReady;
+        await loadAdmin1For(tl);
         if(document.fonts?.ready) await document.fonts.ready;
         if(state.exportAborted) return;
         const target=new Mp4Muxer.ArrayBufferTarget();
@@ -3600,6 +3787,9 @@
     // =========================================================================
     // 8. INIT
     // =========================================================================
+    document.getElementById('btnCalculateRoutes').addEventListener('click',()=>calculateRoadRoutes(true));
+    document.getElementById('routeApiKey').addEventListener('input',refreshRouteStatus);
+    if(!ROUTING_PUBLIC_KEY&&new URLSearchParams(location.search).has('routeSetup'))document.getElementById('routingKeyWrap').classList.remove('hidden');
     loadGeoCache();
     (function populateBadgeSelect() {
       const sel = document.getElementById('badgeOverrideSelect');
