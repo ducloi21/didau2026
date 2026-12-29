@@ -232,7 +232,7 @@
               <h2 class="text-base sm:text-lg font-extrabold text-white">Bạn ở đâu? (Nơi xuất phát)</h2>
               <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 whitespace-nowrap">300+ offline · Toàn cầu</span>
             </div>
-            <p class="text-xs text-slate-400 mb-3">Tất cả chặng bay, dấu mộc hộ chiếu và tổng km khứ hồi tính từ nơi này.</p>
+            <p class="text-xs text-slate-400 mb-3">Hành trình bắt đầu từ đây. Mỗi điểm mới nối tiếp điểm trước; chỉ quay về khi bật “Về điểm xuất phát”.</p>
 
             <div id="originDisplay" class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#070D19] border border-gold/30 mb-3">
               <div class="flex items-center gap-3 min-w-0">
@@ -360,7 +360,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="text-base font-extrabold text-white">Danh sách chuyến đi chi tiết</h2>
-              <p class="text-xs text-slate-400">Chỉnh sửa thủ công, thêm từng điểm hoặc dán cả danh sách.</p>
+              <p class="text-xs text-slate-400">Thêm điểm theo thứ tự di chuyển. Bật “Về điểm xuất phát” chỉ khi thực sự quay lại nơi bắt đầu.</p>
             </div>
             <button id="btnClearTrips" class="text-xs text-rose-300 hover:text-rose-200 underline underline-offset-2 font-medium">
               Xóa tất cả
@@ -1364,16 +1364,36 @@
       return n.toFixed(digits).replace('.', ',');
     }
 
-    function getTripDistance(trip) {
+    // The next journey starts at the location reached by the previous one.
+    // A checked "return to origin" explicitly adds the homeward leg.
+    function getTripRoutes() {
       const origin = getPlace(state.originId);
-      const places = trip.placeIds.map(getPlace);
-      if (!places.length) return 0;
-      let oneCycle = haversineKm(origin, places[0]);
-      for (let i = 1; i < places.length; i++) {
-        oneCycle += haversineKm(places[i - 1], places[i]);
-      }
-      if (trip.roundTrip) oneCycle += haversineKm(places[places.length - 1], origin);
-      return oneCycle * trip.count;
+      let current = origin;
+      return state.trips.map(trip => {
+        const start = current;
+        const places = trip.placeIds.map(getPlace).filter(Boolean);
+        const stops = [...places];
+        if (places.length && trip.roundTrip) stops.push(origin);
+        const segments = [];
+        for (let i = 0; i < stops.length; i++) {
+          const dest = stops[i];
+          const km = haversineKm(current, dest);
+          if (km > 0) segments.push({from: current, to: dest, km,
+            isReturn: Boolean(trip.roundTrip && i === stops.length - 1)});
+          current = dest;
+        }
+        return {trip, start, end: current, stops, segments,
+          km: segments.reduce((sum, leg) => sum + leg.km * trip.count, 0)};
+      });
+    }
+
+    function getCurrentTripEnd() {
+      const routes = getTripRoutes();
+      return routes.length ? routes[routes.length - 1].end : getPlace(state.originId);
+    }
+
+    function getTripDistance(trip) {
+      return getTripRoutes().find(route => route.trip.uid === trip.uid)?.km || 0;
     }
 
     function computeTimeline() {
@@ -1385,32 +1405,19 @@
       const flagMap = new Map([[origin.country, origin.flag]]);
       const modeSet = new Set();
 
-      state.trips.forEach(trip => {
-        const places = trip.placeIds.map(getPlace);
-        if (!places.length) return;
+      getTripRoutes().forEach(({trip,stops,segments,km}) => {
+        if (!stops.length) return;
         modeSet.add(trip.mode);
         const modeObj = TRANSPORTS.find(t => t.id === trip.mode) || TRANSPORTS[0];
-        const stops = [...places];
-        if (trip.roundTrip) stops.push(origin);
-
-        let prev = origin;
-        stops.forEach((dest, idx) => {
-          const distSingle = haversineKm(prev, dest);
-          const distWeighted = distSingle * trip.count;
-          if (distSingle > 0) {
-            legs.push({
-              from: prev, to: dest,
-              km: distSingle, weightedKm: distWeighted,
-              mode: modeObj, count: trip.count,
-              isReturn: trip.roundTrip && idx === stops.length - 1,
-              tripUid: trip.uid
-            });
-            totalKm += distWeighted;
-          }
+        segments.forEach(segment => {
+          legs.push({...segment, weightedKm: segment.km * trip.count,
+            mode: modeObj, count: trip.count, tripUid: trip.uid});
+        });
+        totalKm += km;
+        stops.forEach(dest => {
           countrySet.add(dest.country);
           if (dest.iso) isoSet.add(dest.iso);
           flagMap.set(dest.country, dest.flag);
-          prev = dest;
         });
       });
 
@@ -1640,12 +1647,12 @@
       // Sort roughly by longitude wave from origin for a gorgeous sweeping route
       selected.sort((a, b) => haversineKm(origin, a) - haversineKm(origin, b));
 
-      state.trips = selected.map(dest => ({
+      state.trips = selected.map((dest, index) => ({
         uid: uidCounter++,
         placeIds: [dest.id],
         count: 1,
-        mode: haversineKm(origin, dest) < 400 ? 'car' : 'plane',
-        roundTrip: true
+        mode: haversineKm(index ? selected[index - 1] : origin, dest) < 400 ? 'car' : 'plane',
+        roundTrip: false
       }));
 
       state.progressTime = 0;
@@ -1780,10 +1787,9 @@
         return;
       }
 
-      container.innerHTML = state.trips.map((trip, idx) => {
+      container.innerHTML = getTripRoutes().map(({trip,start,end,km}, idx) => {
         const places = trip.placeIds.map(getPlace);
-        const km = getTripDistance(trip);
-        const titleHtml = places.map(p => `${p.flag} <span>${p.name}</span>`).join(' <span class="text-gold">→</span> ');
+        const titleHtml = [start, ...places, ...(trip.roundTrip ? [end] : [])].map(p => `${p.flag} <span>${p.name}</span>`).join(' <span class="text-gold">→</span> ');
         const countriesText = [...new Set(places.map(p => p.country))].join(', ');
         const transportBtns = TRANSPORTS.map(t => `
           <button data-act="mode" data-uid="${trip.uid}" data-val="${t.id}"
@@ -1802,7 +1808,7 @@
               </div>
               <div class="text-right shrink-0">
                 <div class="text-sm font-extrabold gold-gradient-text tabular-nums">+${formatKm(km)} km</div>
-                <div class="text-[10px] text-slate-500">${trip.roundTrip ? 'Khứ hồi' : 'Một chiều'}</div>
+                <div class="text-[10px] text-slate-500">${trip.roundTrip ? 'Về điểm xuất phát' : 'Nối tiếp'}</div>
               </div>
             </div>
             <div class="flex flex-wrap gap-1.5">${transportBtns}</div>
@@ -1815,7 +1821,7 @@
                 </div>
                 <label class="inline-flex items-center gap-1.5 cursor-pointer text-xs text-slate-200 select-none">
                   <input type="checkbox" data-act="rt" data-uid="${trip.uid}" ${trip.roundTrip ? 'checked' : ''} class="accent-[#F5C542] w-3.5 h-3.5 rounded" />
-                  <span>Có về nhà</span>
+                  <span>Về điểm xuất phát</span>
                 </label>
               </div>
               <div class="flex items-center gap-1">
@@ -1957,10 +1963,10 @@
           else ok = false;
         }
         if (ok && placeIds.length) {
-          const origin = getPlace(state.originId);
+          const origin = getCurrentTripEnd();
           const first = getPlace(placeIds[0]);
           const mode = (first.country === origin.country && haversineKm(origin, first) < 450) ? 'car' : 'plane';
-          state.trips.push({ uid: uidCounter++, placeIds, count, mode, roundTrip: true });
+          state.trips.push({ uid: uidCounter++, placeIds, count, mode, roundTrip: false });
           added.push(line);
         } else missed.push(line);
       }
@@ -2044,10 +2050,10 @@
     // Trip search
     const tripSearchInput = document.getElementById('tripSearchInput');
     bindAutocomplete(tripSearchInput, document.getElementById('tripSuggestions'), (id) => {
-      const origin = getPlace(state.originId);
+      const origin = getCurrentTripEnd();
       const dest = getPlace(id);
       const mode = (dest.country === origin.country && haversineKm(origin, dest) < 450) ? 'car' : 'plane';
-      state.trips.push({ uid: uidCounter++, placeIds: [id], count: 1, mode, roundTrip: true });
+      state.trips.push({ uid: uidCounter++, placeIds: [id], count: 1, mode, roundTrip: false });
       tripSearchInput.value = ''; updateUI();
       showToast(`Đã thêm ${dest.flag} ${dest.name}`);
     });
