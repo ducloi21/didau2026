@@ -219,7 +219,7 @@
         <button id="smartAnalyze" type="button" class="gold-btn rounded-xl py-3 px-5 font-extrabold text-sm flex-1">✨ Nhận diện hành trình</button>
         <a class="rounded-xl border border-white/15 text-xs font-bold px-3 py-3 text-slate-300" href="#editorColumn">Nhập thủ công</a>
       </div>
-      <p class="text-[10px] leading-relaxed text-slate-400">Cú pháp tùy chọn: Năm: 2026 · Nhịp: Nhanh/Vừa/Chậm · Màu: Vàng · Phương tiện: Tự động. Ghi ở điểm đến, ví dụ Hà Nội - Đà Nẵng (tàu hỏa). Hệ thống không tự xác nhận phương tiện thật; dùng kho tên địa danh lưu sẵn, không gọi AI.</p>
+      <p class="text-[10px] leading-relaxed text-slate-400">Cú pháp tùy chọn: Năm: 2026 · Nhịp: Nhanh/Chậm · Màu: Vàng · Phương tiện: Tự động. Ghi ở điểm đến, ví dụ Hà Nội - Đà Nẵng (tàu hỏa). Hệ thống không tự xác nhận phương tiện thật; dùng kho tên địa danh lưu sẵn, không gọi AI.</p>
       <div id="smartResult" class="hidden rounded-2xl p-3 bg-[#0a1120] border border-gold/20 space-y-3">
         <p id="smartStatus" class="text-xs font-bold text-[#F5C542]" aria-live="polite"></p>
         <div id="smartReviewList" class="space-y-1.5 max-h-72 overflow-y-auto pr-1"></div>
@@ -476,12 +476,9 @@
           <!-- Speed -->
           <div>
             <label class="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">Nhịp clip</label>
-            <div class="grid grid-cols-3 gap-2" id="speedSelector">
-              <button data-speed="fast" class="opt-speed py-2.5 rounded-xl text-sm font-bold border border-white/15 bg-[#070D19] text-slate-300 transition">
+            <div class="grid grid-cols-2 gap-2" id="speedSelector">
+              <button data-speed="fast" class="opt-speed py-2.5 rounded-xl text-sm font-bold border border-white/15 bg-[#070D19] text-slate-300 chip-active transition">
                 Nhanh
-              </button>
-              <button data-speed="medium" class="opt-speed py-2.5 rounded-xl text-sm font-bold border border-white/15 bg-[#070D19] text-slate-300 chip-active transition">
-                Vừa
               </button>
               <button data-speed="slow" class="opt-speed py-2.5 rounded-xl text-sm font-bold border border-white/15 bg-[#070D19] text-slate-300 transition">
                 Chậm
@@ -602,10 +599,14 @@
             </button>
           </div>
 
-          <details class="rounded-xl bg-[#091324] border border-white/10 p-3 text-xs text-slate-300">
+          <details open id="smartRoute" class="rounded-xl bg-[#091324] border border-white/10 p-3 text-xs text-slate-300">
             <summary class="cursor-pointer font-bold text-[#F5C542]">🗺️ Smart Route &amp; Detail Map</summary>
             <p id="routeStatusText" class="mt-2 text-slate-200">Đang chuẩn bị địa giới...</p>
-            <p class="mt-1">Tuyến ô tô/xe máy/xe khách là tuyến ước tính theo mạng đường, không phải lịch sử GPS. Chỉ gửi tọa độ các điểm đã chọn khi bấm tính tuyến hoặc tạo video đã bật định tuyến. Chặng chưa có dữ liệu hiển thị nét đứt minh họa.</p>
+            <label class="flex items-center gap-2 mt-3 cursor-pointer font-bold text-white">
+              <input type="checkbox" id="autoRoadRoutes" class="w-4 h-4 accent-amber-400" checked>
+              Tự tính tuyến đường bộ (miễn phí)
+            </label>
+            <p class="mt-1">Khi bật tự tính hoặc bấm nút tính tuyến, ứng dụng gửi tọa độ các điểm và loại phương tiện tới Geoapify để ước tính đường ô tô, xe máy và xe khách. Không gửi tên khách. Nét đứt là chặng minh họa khi chưa có dữ liệu.</p>
             <div id="routingKeyWrap" class="hidden mt-2">
               <label for="routeApiKey" class="block mb-1">Khóa Geoapify giới hạn theo website (nếu chưa kết nối)</label>
               <input id="routeApiKey" type="password" autocomplete="off" placeholder="API key, chỉ dùng trong phiên này" class="w-full rounded-lg bg-[#070D19] border border-white/15 px-3 py-2"/>
@@ -673,7 +674,7 @@
               </div>
             </div>
             <p class="text-[11px] text-slate-400 text-center leading-relaxed">
-              Tạo video sẽ tính tuyến đường bộ qua Geoapify từ tọa độ thành phố (không gửi tên khách). Xuất từng khung hình 30fps; máy chậm có thể mất vài phút. Video chưa có nhạc nền — ghép nhạc trực tiếp khi đăng TikTok / Reels / Shorts.
+              Khi bật tự tính, ứng dụng dùng Geoapify để ước tính tuyến đường bộ. Xuất từng khung hình 30fps; máy chậm có thể mất vài phút. Video chưa có nhạc nền — ghép nhạc trực tiếp khi đăng TikTok / Reels / Shorts.
             </p>
           </div>
         </div>
@@ -764,7 +765,7 @@
           <div class="flex items-start justify-between gap-2">
             <div>
               <h3 class="text-sm font-extrabold text-white">🎵 Gợi ý bài nhạc theo phong cách clip</h3>
-              <p class="text-[11px] text-slate-400 mt-0.5" id="musicSpeedHint">Đang ưu tiên nhạc hợp nhịp clip <strong class="text-[#F5C542]">Vừa</strong>.</p>
+              <p class="text-[11px] text-slate-400 mt-0.5" id="musicSpeedHint">Đang ưu tiên nhạc hợp nhịp clip <strong class="text-[#F5C542]">Nhanh</strong>.</p>
             </div>
           </div>
           <div class="flex flex-wrap gap-1.5" id="musicFilterGroup">
@@ -1280,9 +1281,8 @@
     };
 
     const SPEED_CONFIG = {
-      fast:   { introSec: 2.1, legSec: 1.45, outroSec: 2.6, spaceSec: 4.2 },
-      medium: { introSec: 2.6, legSec: 2.1,  outroSec: 3.2, spaceSec: 5.2 },
-      slow:   { introSec: 3.2, legSec: 2.85, outroSec: 3.8, spaceSec: 6.4 }
+      fast: { introSec: 1.65, legSec: 1.05, outroSec: 2.15, spaceSec: 4.2 },
+      slow: { introSec: 2.1, legSec: 1.45, outroSec: 2.6, spaceSec: 4.2 }
     };
 
     // =========================================================================
@@ -1295,7 +1295,7 @@
       introLine2: 'đi đâu rồi?',
       watermarkText: 'Sandara Visa · Zalo 0877308140',
       showWatermark: true,
-      speed: 'medium',
+      speed: 'fast',
       pathColor: 'gold',
       iconOverride: 'auto', // 'auto' or id from ICON_OPTIONS
       showLegKm: true,
@@ -1463,6 +1463,22 @@
     // unrestricted key, server secret or customer itinerary in source control.
     const ROUTING_PUBLIC_KEY = '9969f3324a7e41b88f0e09240834d6b2';
     let routingBusy=false;
+    const autoRoadRoutes=document.getElementById('autoRoadRoutes');
+    let routeTimer, routeRequest, pendingRouteKey='', autoRoutesPaused=false;
+    function scheduleRoadRoutes(tl){
+      const signature=JSON.stringify(tl.legs.filter(l=>routeModes[l.mode.id]).map(l=>routeCacheKey(l.from,l.to,l.mode.id)));
+      if(signature===pendingRouteKey)return;
+      pendingRouteKey=signature;
+      clearTimeout(routeTimer);
+      routeRequest?.abort();
+      if(signature==='[]'||!autoRoadRoutes.checked||autoRoutesPaused)return;
+      const run=()=>{
+        if(!autoRoadRoutes.checked||signature!==pendingRouteKey||autoRoutesPaused||state.isExporting||exportPreparing)return;
+        if(routingBusy){routeTimer=setTimeout(run,350);return;}
+        calculateRoadRoutes(false);
+      };
+      routeTimer=setTimeout(run,900);
+    }
     const routeModes={car:'drive',bike:'motorcycle',bus:'bus'};
     function admin1Manifest(){
       if(!admin1ManifestPromise) admin1ManifestPromise=fetch('./admin1/admin1-manifest.json').then(r=>{
@@ -1545,7 +1561,10 @@
       el.textContent=`Địa giới cấp tỉnh: ${admin1Result.found}/${admin1Result.total} quốc gia/vùng của hành trình. Tuyến đường bộ: ${ok}/${road.length} chặng đã tính.`+(key?'':' Chưa kết nối API định tuyến.');
     }
     async function calculateRoadRoutes(manual=true){
-      if(routingBusy||state.isExporting)return;
+      if(routingBusy||state.isExporting||(!manual&&(!autoRoadRoutes.checked||autoRoutesPaused)))return;
+      if(manual)autoRoutesPaused=false;
+      clearTimeout(routeTimer);
+      const signature=pendingRouteKey;
       const key=ROUTING_PUBLIC_KEY||document.getElementById('routeApiKey')?.value?.trim();
       if(!key){showToast('Chưa có khóa Geoapify giới hạn theo website; giữ tuyến minh họa.');return;}
       const tl=computeTimeline(),unique=new Map();
@@ -1556,19 +1575,23 @@
       }
       if(!unique.size){if(manual)showToast('Không có tuyến đường bộ mới cần tính.');return;}
       routingBusy=true;const btn=document.getElementById('btnCalculateRoutes');
-      const editor=document.getElementById('editorColumn');if(editor)editor.inert=true;
+      const editor=document.getElementById('editorColumn');if(editor&&(manual||exportPreparing))editor.inert=true;
       const exportBtn=document.getElementById('btnExportVideo'),exportMarkup=exportBtn.innerHTML;
       exportBtn.disabled=true;
       btn.disabled=true;const oldText=btn.textContent;let checked=0,ok=0,failures=0;
       try{
         for(const [k,{l,mode}] of [...unique].slice(0,60)){
+          if(signature!==pendingRouteKey||(!manual&&!autoRoadRoutes.checked))break;
           routeAttempted.add(k);
           btn.textContent=`Tính tuyến ${checked+1}/${Math.min(60,unique.size)}...`;exportBtn.textContent=btn.textContent;
           try{
             const query=new URLSearchParams({waypoints:`${l.from.lat},${l.from.lng}|${l.to.lat},${l.to.lng}`,mode,format:'geojson',apiKey:key});
             const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
-            let res;try{res=await fetch('https://api.geoapify.com/v1/routing?'+query,{signal:controller.signal});}finally{clearTimeout(timeout);}
-            if([401,403,429].includes(res.status)){showToast('API chưa được phép hoặc đã đạt hạn mức. Không tự nâng gói.');break;}
+            routeRequest=controller;
+            let res;
+            try{res=await fetch('https://api.geoapify.com/v1/routing?'+query,{signal:controller.signal});}
+            finally{clearTimeout(timeout);routeRequest=null;}
+            if([401,403,429].includes(res.status)){autoRoutesPaused=true;break;}
             if(!res.ok)throw Error('route');
             const data=await res.json(),f=data.features?.[0],g=f?.geometry;
             if(!g)throw Error('no route');
@@ -1579,10 +1602,23 @@
               coords=g.coordinates.flat();
             }
             routeResults.set(k,makeRoute(coords,Number(f.properties?.distance),l.from,l.to));persistRouteCache();ok++;failures=0;
-          }catch(e){if(++failures>=3){showToast('Không thể lấy tuyến đường. Các chặng chưa xác minh giữ nét đứt.');break;}}
+          }catch(e){
+            if(signature!==pendingRouteKey||(!manual&&!autoRoadRoutes.checked)){routeAttempted.delete(k);break;}
+            if(++failures>=3){autoRoutesPaused=true;break;}
+          }
           checked++;await new Promise(r=>setTimeout(r,300)); // stay below the free rate ceiling
         }
-      }finally{routingBusy=false;if(editor)editor.inert=false;exportBtn.disabled=false;exportBtn.innerHTML=exportMarkup;btn.disabled=false;btn.textContent=oldText;updateUI();showToast(`Đã tính ${ok} tuyến mới; chặng chưa có dữ liệu vẫn minh họa.`);}
+      }finally{
+        routingBusy=false;
+        if(editor)editor.inert=false;
+        exportBtn.disabled=false;exportBtn.innerHTML=exportMarkup;
+        btn.disabled=false;btn.textContent=oldText;
+        if(signature===pendingRouteKey){
+          updateUI();
+          if(autoRoutesPaused)showToast('Tạm dừng tự tính do lỗi kết nối hoặc hạn mức. Các chặng còn thiếu sẽ dùng nét đứt. Bấm tính tuyến để thử lại.');
+          else if(manual)showToast(`Đã tính ${ok} tuyến mới. Chặng chưa có dữ liệu vẫn minh họa.`);
+        }
+      }
     }
 
     function getTripRoutes() {
@@ -1646,7 +1682,7 @@
       const flags = Array.from(flagMap.values());
       const laps = totalKm / 40075;
       const badge = getTravelBadge(totalKm, countriesCount, legs);
-      const cfg = SPEED_CONFIG[state.speed] || SPEED_CONFIG.medium;
+      const cfg = SPEED_CONFIG[state.speed] || SPEED_CONFIG.fast;
       const spaceDur = state.showCosmic && totalKm > 0 ? cfg.spaceSec : 0;
       const totalDuration = cfg.introSec + legs.length * cfg.legSec + cfg.outroSec + spaceDur;
 
@@ -1977,6 +2013,7 @@
       renderTripCards();
 
       refreshRouteStatus();
+      scheduleRoadRoutes(tl);
       loadAdmin1For(tl); // cached; no network requests from drawFrame
       const slider = document.getElementById('scrubSlider');
       if (state.progressTime > tl.totalDuration) state.progressTime = 0;
@@ -2312,6 +2349,7 @@
       document.querySelectorAll('.opt-speed').forEach(b => b.classList.toggle('chip-active', b === btn));
       state.progressTime = 0;
       renderMusicList();
+      updateUI();
     }));
     document.querySelectorAll('.opt-color').forEach(btn => btn.addEventListener('click', () => {
       state.pathColor = btn.dataset.color;
@@ -3206,16 +3244,9 @@
           }
 
           if (head && head.headXY) {
-            const iconSpec = (!curLeg.route&&curLeg.mode.id!=='plane')?{icon:'●',motion:'auto'}:getActiveIconSpec(curLeg);
+            const iconSpec = getActiveIconSpec(curLeg);
             c.save();
             c.translate(head.headXY[0], head.headXY[1]);
-
-            // Glowing comet halo
-            const halo = c.createRadialGradient(0, 0, 2 * scaleF, 0, 0, 28 * scaleF);
-            halo.addColorStop(0, 'rgba(245, 197, 66, 0.92)');
-            halo.addColorStop(1, 'rgba(245, 197, 66, 0)');
-            c.fillStyle = halo;
-            c.beginPath(); c.arc(0, 0, 28 * scaleF, 0, Math.PI * 2); c.fill();
 
             // Icon motion styles
             if (iconSpec.motion === 'rotate') {
@@ -3233,7 +3264,10 @@
               c.rotate(Math.sin(t * 7) * 0.08);
             }
 
-            c.font = `${34 * scaleF}px sans-serif`;
+            c.font = `${39 * scaleF}px sans-serif`;
+            c.shadowColor = 'rgba(0, 0, 0, .8)';
+            c.shadowBlur = 3 * scaleF;
+            c.shadowOffsetY = 1.5 * scaleF;
             c.textAlign = 'center';
             c.textBaseline = 'middle';
             c.fillText(iconSpec.icon, 0, 0);
@@ -3664,7 +3698,7 @@
       if(!requireReview())return;
       if(!await checkVideoCapability())return;
       storeDraftNow();
-      if(ROUTING_PUBLIC_KEY||document.getElementById('routeApiKey')?.value?.trim())await calculateRoadRoutes(false);
+      if(autoRoadRoutes.checked&&(ROUTING_PUBLIC_KEY||document.getElementById('routeApiKey')?.value?.trim()))await calculateRoadRoutes(false);
       const tl = computeTimeline();
       if (!tl.legs.length) { showToast('Hãy thêm ít nhất 1 chuyến đi trước khi xuất video!'); return; }
       if (!window.VideoEncoder || !window.VideoFrame || !window.Mp4Muxer) {
@@ -3763,20 +3797,20 @@
     // =========================================================================
     const MUSIC_SUGGESTIONS = [
       // Sôi động / Bắt trend
-      { title: 'Counting Stars (Sped Up)', artist: 'OneRepublic · TikTok travel transition', vibe: 'hype', speeds: ['fast','medium'], fit: 'Hợp clip Nhanh · nhiều nước' },
-      { title: 'Sunroof', artist: 'Nicky Youre & Dazy · upbeat roadtrip', vibe: 'hype', speeds: ['fast','medium'], fit: 'Hợp clip Nhanh / Vừa' },
-      { title: 'Đi Để Trở Về (Remix)', artist: 'Soobin Hoàng Sơn · travel beat VN', vibe: 'hype', speeds: ['fast','medium'], fit: 'Hợp hành trình nội địa & Tết' },
+      { title: 'Counting Stars (Sped Up)', artist: 'OneRepublic · TikTok travel transition', vibe: 'hype', speeds: ['fast'], fit: 'Hợp clip Nhanh · nhiều nước' },
+      { title: 'Sunroof', artist: 'Nicky Youre & Dazy · upbeat roadtrip', vibe: 'hype', speeds: ['fast'], fit: 'Hợp clip Nhanh' },
+      { title: 'Đi Để Trở Về (Remix)', artist: 'Soobin Hoàng Sơn · travel beat VN', vibe: 'hype', speeds: ['fast'], fit: 'Hợp hành trình nội địa & Tết' },
       { title: 'Unstoppable (Sped Up)', artist: 'Sia · viral travel recap', vibe: 'hype', speeds: ['fast'], fit: 'Hợp clip Nhanh · khoe thành tích' },
       // Chill / Cảm xúc
-      { title: 'Until I Found You (Slowed)', artist: 'Stephen Sanchez · hoàng hôn / biển', vibe: 'chill', speeds: ['slow','medium'], fit: 'Hợp clip Chậm · lãng mạn' },
+      { title: 'Until I Found You (Slowed)', artist: 'Stephen Sanchez · hoàng hôn / biển', vibe: 'chill', speeds: ['slow'], fit: 'Hợp clip Chậm · lãng mạn' },
       { title: 'Golden Hour (Piano)', artist: 'JVKE · travel vlog chill', vibe: 'chill', speeds: ['slow'], fit: 'Hợp clip Chậm · sâu lắng' },
       { title: 'Tháng Tư Là Lời Nói Dối Của Em (Lofi)', artist: 'Hà Anh Tuấn · lofi VN', vibe: 'chill', speeds: ['slow'], fit: 'Hợp clip Chậm · Đà Lạt / Huế' },
-      { title: 'Daylight (Instrumental)', artist: 'David Kushner · cinematic chill', vibe: 'chill', speeds: ['slow','medium'], fit: 'Hợp hành trình biển & núi' },
+      { title: 'Daylight (Instrumental)', artist: 'David Kushner · cinematic chill', vibe: 'chill', speeds: ['slow'], fit: 'Hợp hành trình biển & núi' },
       // Tổng kết năm / Xuyên lục địa
-      { title: 'Experience (Edit)', artist: 'Ludovico Einaudi · year recap epic', vibe: 'epic', speeds: ['medium','slow'], fit: 'Hợp tổng kết năm · nhiều km' },
-      { title: 'Skyfall / Cinematic Strings', artist: 'Epic Travel Trailer Music', vibe: 'epic', speeds: ['medium','slow'], fit: 'Hợp bay xuyên lục địa' },
-      { title: 'Cornfield Chase (Interstellar)', artist: 'Hans Zimmer · globe zoom epic', vibe: 'epic', speeds: ['medium','slow'], fit: 'Hợp quả địa cầu 3D zoom xa' },
-      { title: 'Viva La Vida (Orchestral)', artist: 'Coldplay · viral year wrapped', vibe: 'epic', speeds: ['fast','medium'], fit: 'Hợp tổng kết nhiều quốc gia' }
+      { title: 'Experience (Edit)', artist: 'Ludovico Einaudi · year recap epic', vibe: 'epic', speeds: ['slow'], fit: 'Hợp tổng kết năm · nhiều km' },
+      { title: 'Skyfall / Cinematic Strings', artist: 'Epic Travel Trailer Music', vibe: 'epic', speeds: ['slow'], fit: 'Hợp bay xuyên lục địa' },
+      { title: 'Cornfield Chase (Interstellar)', artist: 'Hans Zimmer · globe zoom epic', vibe: 'epic', speeds: ['slow'], fit: 'Hợp quả địa cầu 3D zoom xa' },
+      { title: 'Viva La Vida (Orchestral)', artist: 'Coldplay · viral year wrapped', vibe: 'epic', speeds: ['fast'], fit: 'Hợp tổng kết nhiều quốc gia' }
     ];
 
     let activeMusicVibe = 'all';
@@ -3786,8 +3820,8 @@
       const hint = document.getElementById('musicSpeedHint');
       if (!wrap || !hint) return;
 
-      const speedLabels = { fast: 'Nhanh', medium: 'Vừa', slow: 'Chậm' };
-      hint.innerHTML = `Đang ưu tiên nhạc hợp nhịp clip <strong class="text-[#F5C542]">${speedLabels[state.speed] || 'Vừa'}</strong>.`;
+      const speedLabels = { fast: 'Nhanh', slow: 'Chậm' };
+      hint.innerHTML = `Đang ưu tiên nhạc hợp nhịp clip <strong class="text-[#F5C542]">${speedLabels[state.speed] || 'Nhanh'}</strong>.`;
 
       const vibeNames = { hype: 'Sôi động', chill: 'Chill', epic: 'Tổng kết năm' };
       let items = MUSIC_SUGGESTIONS.filter(m => activeMusicVibe === 'all' || m.vibe === activeMusicVibe);
@@ -3917,7 +3951,7 @@
       state.originId=exist(d.originId)?d.originId:'sgn';
       state.trips=d.trips.slice(0,300).map(t=>({uid:uidCounter++,placeIds:(t.placeIds||[]).filter(exist).slice(0,100),count:Math.max(1,Math.min(20,Math.round(Number(t.count)||1))),mode:TRANSPORTS.some(x=>x.id===t.mode)?t.mode:'plane',roundTrip:!!t.roundTrip})).filter(t=>t.placeIds.length);
       for(const k of keys){if(typeof d.settings?.[k]===typeof state[k])state[k]=d.settings[k];}
-      if(!SPEED_CONFIG[state.speed])state.speed='medium';if(!PATH_PALETTES[state.pathColor])state.pathColor='gold';
+      if(!['fast','slow'].includes(state.speed))state.speed='fast';if(!PATH_PALETTES[state.pathColor])state.pathColor='gold';
       journalYear=Number.isInteger(d.year)&&d.year>=2000&&d.year<=2100?d.year:2026;
       journalKind=['real','demo','wish'].includes(d.kind)?d.kind:'real';
       $('exportCustomerName').value=clean(d.nickname).slice(0,50);
@@ -3935,7 +3969,7 @@
         document.querySelectorAll(sel).forEach(b=>b.classList.toggle('chip-active',String(state[k])===b.dataset[attr]));
       }
       if($('badgeOverrideSelect'))$('badgeOverrideSelect').value=state.badgeOverride;
-      syncQuickCount(state.quickCountryCount);renderIconSelector();refreshExportName();
+      syncQuickCount(state.quickCountryCount);renderIconSelector();renderMusicList();refreshExportName();
     }
     function updateWrapMetrics(name){
       if(!consent?.consent)return;
@@ -4203,7 +4237,7 @@
     // Smart Input V2.1: deterministic, local-first, review before replacing the journal.
     let smartPlan=null,smartReadID=0;
     const smartModeMap={'máy bay':'plane','bay':'plane','plane':'plane','flight':'plane','ô tô':'car','oto':'car','car':'car','xe hơi':'car','xe máy':'bike','motorcycle':'bike','bike':'bike','xe khách':'bus','bus':'bus','tàu hỏa':'train','tàu hoả':'train','train':'train','tàu điện':'train','rail':'train','tàu thủy':'ship','tàu thuỷ':'ship','ship':'ship','phà':'ship','ferry':'ship'};
-    const smartSpeedMap={'nhanh':'fast','vừa':'medium','trung bình':'medium','chậm':'slow','fast':'fast','medium':'medium','slow':'slow'};
+    const smartSpeedMap={'nhanh':'fast','chậm':'slow','fast':'fast','slow':'slow','vừa':'fast','trung bình':'fast','medium':'fast'};
     const smartColorMap={'vàng':'gold','vàng gold':'gold','gold':'gold','hồng':'pink','pink':'pink','xanh':'green','xanh lá':'green','green':'green','trắng':'white','white':'white','cầu vồng':'rainbow','rainbow':'rainbow'};
     const smartKindMap={'đã đi':'real','nhật ký':'real','thật':'real','real':'real','mơ ước':'wish','kế hoạch':'wish','wish':'wish','mẫu':'demo','minh họa':'demo','demo':'demo'};
     function smartNorm(s){return String(s||'').toLowerCase().replace(/đ/g,'d').normalize('NFD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}\s]/gu,' ').trim().replace(/\s+/g,' ');}
@@ -4223,7 +4257,7 @@
         if(['hanh trinh','khoi hanh','lo trinh'].includes(key)){if(v)chunks.push(v);return}
         if(['ten','ten khach','nickname'].includes(key)){if(!v||Array.from(v).length>50)errors.push('Tên/nickname trống hoặc quá 50 ký tự.');else meta.name=v;return}
         if(['nam','year'].includes(key)){if(!/^\d{4}$/.test(v)||+v<2000||+v>2100)errors.push('Năm không hợp lệ (2000–2100).');else meta.year=+v;return}
-        if(['nhip','nhip clip','speed'].includes(key)){const x=smartMapLookup(smartSpeedMap,v);if(x)meta.speed=x;else errors.push('Nhịp chưa nhận diện: '+v+'. Dùng Nhanh/Vừa/Chậm.');return}
+        if(['nhip','nhip clip','speed'].includes(key)){const x=smartMapLookup(smartSpeedMap,v);if(x)meta.speed=x;else errors.push('Nhịp chưa nhận diện: '+v+'. Dùng Nhanh/Chậm.');return}
         if(['mau','mau duong','mau duong di','mau duong bay','color'].includes(key)){const x=smartMapLookup(smartColorMap,v);if(x)meta.color=x;else errors.push('Màu chưa nhận diện: '+v+'. Dùng Vàng/Hồng/Xanh/Trắng/Cầu vồng.');return}
         if(['phuong tien','transport'].includes(key)){let x=smartMapLookup(smartModeMap,v);if(!x&&['tu dong','auto','goi y'].includes(smartNorm(v)))x='auto';if(x)meta.mode=x;else errors.push('Phương tiện chưa nhận diện: '+v+'. Có thể ghi: máy bay, ô tô, tàu hỏa.');return}
         if(['loai','loai hanh trinh'].includes(key)){const x=smartMapLookup(smartKindMap,v);if(x)meta.kind=x;else errors.push('Loại hành trình chưa nhận diện: '+v);}
@@ -4397,6 +4431,11 @@
     // =========================================================================
     // 8. INIT
     // =========================================================================
+    autoRoadRoutes.addEventListener('change',()=>{
+      pendingRouteKey='';
+      if(autoRoadRoutes.checked)autoRoutesPaused=false;
+      scheduleRoadRoutes(computeTimeline());
+    });
     document.getElementById('btnCalculateRoutes').addEventListener('click',()=>calculateRoadRoutes(true));
     document.getElementById('routeApiKey').addEventListener('input',refreshRouteStatus);
     if(!ROUTING_PUBLIC_KEY&&new URLSearchParams(location.search).has('routeSetup'))document.getElementById('routingKeyWrap').classList.remove('hidden');
