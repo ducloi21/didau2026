@@ -599,7 +599,7 @@
             </button>
           </div>
 
-          <details open id="smartRoute" class="rounded-xl bg-[#091324] border border-white/10 p-3 text-xs text-slate-300">
+          <details hidden id="smartRoute" style="display:none" class="rounded-xl bg-[#091324] border border-white/10 p-3 text-xs text-slate-300">
             <summary class="cursor-pointer font-bold text-[#F5C542]">🗺️ Smart Route &amp; Detail Map</summary>
             <p id="routeStatusText" class="mt-2 text-slate-200">Đang chuẩn bị địa giới...</p>
             <label class="flex items-center gap-2 mt-3 cursor-pointer font-bold text-white">
@@ -674,7 +674,8 @@
               </div>
             </div>
             <p class="text-[11px] text-slate-400 text-center leading-relaxed">
-              Khi bật tự tính, ứng dụng dùng Geoapify để ước tính tuyến đường bộ. Xuất từng khung hình 30fps; máy chậm có thể mất vài phút. Video chưa có nhạc nền — ghép nhạc trực tiếp khi đăng TikTok / Reels / Shorts.
+              Ứng dụng tự gửi tọa độ các điểm đến Geoapify để ước tính tuyến đường bộ. Xuất từng khung hình 30fps; máy chậm có thể mất vài phút. Video chưa có nhạc nền — ghép nhạc trực tiếp khi đăng TikTok / Reels / Shorts.
+              <span class="mt-1 block text-[10px]"><a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames (CC BY 4.0)</a> · Natural Earth · <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Powered by Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></span>
             </p>
           </div>
         </div>
@@ -741,7 +742,7 @@
             <button id="photoAdd" class="gold-btn w-full rounded-lg p-2 text-xs font-bold">Thêm ảnh kỷ niệm</button>
             <div id="photoList" class="space-y-1"></div>
           </details>
-          <details class="rounded-xl border border-white/10 bg-[#091324] p-3 space-y-2">
+          <details hidden id="localStats" style="display:none" class="rounded-xl border border-white/10 bg-[#091324] p-3 space-y-2">
             <summary class="font-extrabold text-sm text-white cursor-pointer">🔒 Quyền riêng tư & Thống kê</summary>
             <label class="flex gap-2 items-center text-xs text-slate-300"><input id="metricsToggle" type="checkbox"> Tôi đồng ý đếm lượt tạo/chia sẻ ẩn danh trên thiết bị này.</label>
             <p class="text-[11px] text-slate-400">Không gửi dữ liệu thống kê, không ID nhận diện, không thu thập nội dung. Tắt lựa chọn sẽ xóa bộ đếm. Xuất bảng tổng hợp CSV tự nguyện.</p>
@@ -1464,6 +1465,7 @@
     const ROUTING_PUBLIC_KEY = '9969f3324a7e41b88f0e09240834d6b2';
     let routingBusy=false;
     const autoRoadRoutes=document.getElementById('autoRoadRoutes');
+    autoRoadRoutes.checked=true;
     let routeTimer, routeRequest, pendingRouteKey='', autoRoutesPaused=false;
     function scheduleRoadRoutes(tl){
       const signature=JSON.stringify(tl.legs.filter(l=>routeModes[l.mode.id]).map(l=>routeCacheKey(l.from,l.to,l.mode.id)));
@@ -1615,7 +1617,7 @@
         btn.disabled=false;btn.textContent=oldText;
         if(signature===pendingRouteKey){
           updateUI();
-          if(autoRoutesPaused)showToast('Tạm dừng tự tính do lỗi kết nối hoặc hạn mức. Các chặng còn thiếu sẽ dùng nét đứt. Bấm tính tuyến để thử lại.');
+          if(autoRoutesPaused)showToast('Tạm thời chưa tính được hết tuyến đường. Các chặng còn thiếu được minh họa bằng nét đứt.');
           else if(manual)showToast(`Đã tính ${ok} tuyến mới. Chặng chưa có dữ liệu vẫn minh họa.`);
         }
       }
@@ -3972,7 +3974,7 @@
       syncQuickCount(state.quickCountryCount);renderIconSelector();renderMusicList();refreshExportName();
     }
     function updateWrapMetrics(name){
-      if(!consent?.consent)return;
+      if($('localStats').hidden||!consent?.consent)return;
       if(!['video','poster','share','link'].includes(name))return;
       consent.counts=consent.counts||{};consent.counts[name]=(Number(consent.counts[name])||0)+1;
       wrapWrite(WRAP_METRICS,consent);renderMetrics();
