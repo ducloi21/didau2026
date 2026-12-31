@@ -4185,9 +4185,35 @@
       if(n>=0&&n<tl.legs.length){const photo=photos.get(tl.legs[n].to.id);if(photo)drawPhoto(c,W,H,photo)}
       if(tSec<tl.cfg.introSec&&photos.has(tl.origin.id))drawPhoto(c,W,H,photos.get(tl.origin.id));
       if(tl.legs.length&&tSec>=tl.cfg.introSec+tl.legs.length*tl.cfg.legSec){
-        drawWrapCTA(c,W,H);
-        const p=travelPersonality(tl);c.save();c.fillStyle='rgba(7,13,25,.91)';drawRoundRect(c,W*.045,H*.177,W*.48,H*.085,8*W/720);c.fill();
-        c.fillStyle='#F5C542';c.font='700 '+W*.026+'px Inter,sans-serif';c.textAlign='left';c.textBaseline='middle';drawWrapText(c,p.title,W*.062,H*.205,W*.445);c.font='500 '+W*.015+'px Inter,sans-serif';c.fillStyle='#F1F5F9';drawWrapText(c,p.desc,W*.062,H*.238,W*.445);c.restore();
+        const spaceStart=tl.cfg.introSec+tl.legs.length*tl.cfg.legSec+tl.cfg.outroSec;
+        if(state.showCosmic&&tl.spaceDur>0){
+          // Reserve the lower-right sky after the Earth pullback. The celestial
+          // body, its labels, orbital path and bottom statistics stay unobstructed.
+          if(tSec>=spaceStart+tl.spaceDur*.30){
+            const p=travelPersonality(tl);
+            c.save();
+            c.globalAlpha=Math.min(1,(tSec-spaceStart-tl.spaceDur*.30)/Math.max(.01,tl.spaceDur*.10));
+            const x=W*.47,y=H*.525,bw=W*.47,bh=H*.17,pad=W*.018;
+            drawRoundRect(c,x,y,bw,bh,10*W/720);c.fillStyle='rgba(7,13,25,.93)';c.fill();
+            c.strokeStyle='rgba(245,197,66,.36)';c.lineWidth=W*.0015;c.stroke();
+            c.textAlign='left';c.textBaseline='middle';
+            c.fillStyle='#F5C542';c.font='700 '+W*.026+'px Inter,sans-serif';
+            drawWrapText(c,p.title,x+pad,y+H*.026,bw-2*pad);
+            c.fillStyle='#F1F5F9';c.font='500 '+W*.015+'px Inter,sans-serif';
+            drawWrapText(c,p.desc,x+pad,y+H*.054,bw-2*pad);
+            const size=W*.13,qy=y+H*.080;
+            drawQR(c,x+pad,qy,size);
+            c.fillStyle='#FBE28A';c.font='800 '+W*.019+'px Inter,sans-serif';
+            drawWrapText(c,'ĐI ĐÂU RỒI?',x+size+pad*2,qy+size*.28,bw-size-pad*3);
+            c.fillStyle='#e7e8ef';c.font='500 '+W*.014+'px Inter,sans-serif';
+            drawWrapText(c,'Tạo hành trình của bạn',x+size+pad*2,qy+size*.68,bw-size-pad*3);
+            c.restore();
+          }
+        }else{
+          drawWrapCTA(c,W,H);
+          const p=travelPersonality(tl);c.save();c.fillStyle='rgba(7,13,25,.91)';drawRoundRect(c,W*.045,H*.177,W*.48,H*.085,8*W/720);c.fill();
+          c.fillStyle='#F5C542';c.font='700 '+W*.026+'px Inter,sans-serif';c.textAlign='left';c.textBaseline='middle';drawWrapText(c,p.title,W*.062,H*.205,W*.445);c.font='500 '+W*.015+'px Inter,sans-serif';c.fillStyle='#F1F5F9';drawWrapText(c,p.desc,W*.062,H*.238,W*.445);c.restore();
+        }
       }
     }
     async function makeWrappedPoster(){
